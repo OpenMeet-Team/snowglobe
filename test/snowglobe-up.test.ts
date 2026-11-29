@@ -9,7 +9,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 // @ts-expect-error: a plain .mjs module, without types
-import { accountPrefixes, bindFilesToRemove, endingClash, mergeRoutes, nameFails, nameFinding, relayDials, startedAfterRelay, tryName } from '../lib/up.mjs';
+import { accountPrefixes, bindFilesToRemove, buildingMessage, endingClash, mergeRoutes, nameFails, nameFinding, relayDials, startedAfterRelay, tryName } from '../lib/up.mjs';
 
 const ROOT = join(__dirname, '..');
 const FOUR = join(ROOT, 'test/snowglobe/four.yml');
@@ -35,6 +35,15 @@ describe('what up writes', () => {
     // A rerun that changed nothing, a container that never started, a service with no container.
     expect(startedAfterRelay(relay, { 'pds-main': [before], nginx: [before] })).toBeNull();
     expect(startedAfterRelay(relay, { 'pds-main': ['0001-01-01T00:00:00Z'], nginx: [] })).toBeNull();
+  });
+
+  it('names the group hosts it builds, and says an atgrp one from the stack takes a while', () => {
+    const services = { 'grouphost-gh': { image: 'snowglobe-group-host:abc123' }, 'grouphost-os': { image: 'mine-grouphost-os' }, proxy: { image: 'snowglobe-proxy:abc123' } };
+    expect(buildingMessage({ builds: [], toBuild: ['proxy'], services })).toBe('Building images');
+    expect(buildingMessage({ builds: ['grouphost-os'], toBuild: ['grouphost-os'], services })).toBe('Building images (grouphost-os)');
+    expect(buildingMessage({ builds: ['grouphost-os'], toBuild: ['grouphost-os', 'grouphost-gh'], services })).toBe(
+      'Building images (grouphost-os grouphost-gh): group-host compiles from source, which takes a few minutes the first time',
+    );
   });
 
   it('counts each group host among what the relay dials, as it crawls them like a PDS', () => {
