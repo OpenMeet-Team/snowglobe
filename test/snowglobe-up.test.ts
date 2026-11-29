@@ -43,7 +43,7 @@ describe('what up writes', () => {
     expect(relayDials({ pds: ['alpha'], grouphosts: [] })).toEqual(['pds-alpha', 'nginx']);
     // A group host that came back after the relay started restarts it.
     const relay = ['2026-11-26T10:00:00.000000000Z'];
-    const times = Object.fromEntries(dials.map((s) => [s, ['2026-11-26T09:59:00.000000000Z']]));
+    const times = Object.fromEntries(dials.map((s: string) => [s, ['2026-11-26T09:59:00.000000000Z']]));
     expect(startedAfterRelay(relay, { ...times, 'grouphost-gh': ['2026-11-26T10:00:01.000000000Z'] })).toBe('grouphost-gh');
   });
 });
