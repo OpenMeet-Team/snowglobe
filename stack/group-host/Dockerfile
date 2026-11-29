@@ -17,8 +17,11 @@
 # move; its org.opencontainers.image.revision label is this commit.
 ARG GROUP_HOST_COMMIT=a103652dafd3a5dac830dd7a33591f0d91758a44
 
+# The release's image is published for linux/amd64 alone, so both stages are held to it: on an arm64
+# machine the programs would otherwise be built for arm64 and copied into an amd64 image. There the
+# build runs under emulation, which is slow; up pulls the published image where it can.
 # The toolchain the release's own image is built with.
-FROM rust:1.100-bookworm AS build
+FROM --platform=linux/amd64 rust:1.100-bookworm AS build
 ARG GROUP_HOST_COMMIT
 WORKDIR /src
 RUN git init -q \
@@ -35,5 +38,5 @@ RUN cargo build --profile deploy --locked -p group-host --bin group-host -p atgr
  && cp target/deploy/group-host target/deploy/atgrp / \
  && rm -rf target /usr/local/cargo/registry
 
-FROM ghcr.io/bluesky-social/group-host:0.6.1@sha256:acba6672bfb0ce070df55539e3f225d9a376c6799309b3dae1a738f2dc6b05bc
+FROM --platform=linux/amd64 ghcr.io/bluesky-social/group-host:0.6.1@sha256:acba6672bfb0ce070df55539e3f225d9a376c6799309b3dae1a738f2dc6b05bc
 COPY --from=build /group-host /atgrp /usr/local/bin/
