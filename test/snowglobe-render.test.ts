@@ -544,8 +544,8 @@ describe('snowglobe render: atgrp group hosts', () => {
       EXTRA_CA_CERTS: '/https/ca.crt',
       PRIVATE_ADDRESSES: 'on',
     });
-    expect(s.volumes).toEqual(['grouphost-gh-data:/data', '/state/snowglobe/ca/ca.crt:/https/ca.crt:ro']);
-    expect(compose.volumes).toHaveProperty('grouphost-gh-data');
+    expect(s.volumes).toEqual(['atgrp-gh-data:/data', '/state/snowglobe/ca/ca.crt:/https/ca.crt:ro']);
+    expect(compose.volumes).toHaveProperty('atgrp-gh-data');
     expect(s.healthcheck.test.join(' ')).toContain('http://127.0.0.1:2600/xrpc/_health');
     // A first start gets the minute the release gives it before a failed check counts.
     expect(s.healthcheck.start_period).toBe('60s');
@@ -576,6 +576,15 @@ describe('snowglobe render: atgrp group hosts', () => {
     // The group hosts up names when it builds: the one from a checkout. The stack's image is pulled
     // where published, else built, as the relay's is.
     expect(env.SG_BUILDS).toBe('grouphost-gh2');
+  });
+
+  it('keeps its data apart from an opensocial host of the same name, whose files it could not write', () => {
+    // opensocial's image runs as root and atgrp's as node, so a host switched from one kind to the other
+    // under the same name must not be handed the old volume.
+    const volumes = (kind: string) => Object.keys(render({ ...THREE, grouphosts: [{ name: 'gh', kind, ...(kind === 'opensocial' && { build: BUILD }) }] }).compose.volumes);
+    expect(volumes('opensocial')).toContain('grouphost-gh-data');
+    expect(volumes('atgrp')).toContain('atgrp-gh-data');
+    expect(volumes('atgrp')).not.toContain('grouphost-gh-data');
   });
 
   it('needs no source in the file or the environment', () => {
