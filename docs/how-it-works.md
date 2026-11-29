@@ -106,8 +106,13 @@ the released image signs nobody in. `stack/group-host/Dockerfile` builds the rel
 `EXTRA_CA_CERTS`, a PEM file of certificate authorities it trusts beside the public ones, and
 `PRIVATE_ADDRESSES=on`. It copies the two programs into the release's image, which supplies the
 console. The build needs GitHub, crates.io and knotless.dev (the registry of the atproto crate it
-uses), and compiles Rust. `scripts/publish-images.mjs` publishes the image with the relay's, and `up`
+uses), and compiles Rust. The release's image is published for amd64 alone, so both stages are held
+to `linux/amd64`, and a build on an arm64 machine runs under emulation. The image's `atgrp` command
+does not read `EXTRA_CA_CERTS`, so it cannot reach a snowglobe's https names. `scripts/publish-images.mjs` publishes the image with the relay's, and `up`
 pulls it where the registry has one built from the same files, else builds it.
+
+Its data is in the volume `atgrp-<name>-data`, not `grouphost-<name>-data` as an `opensocial` host's
+is: that host's image runs as root, and this one as `node`, which could not write what it left.
 
 The host and its console run from that image as `grouphost-<name>` (port 2600) and
 `grouphost-<name>-console` (2601). At `<name>.<domain>` nginx sends `/xrpc/`, `/oauth/`,

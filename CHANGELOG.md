@@ -11,12 +11,19 @@ Changes to the default stack that existing setups will notice:
   nobody in on a snowglobe: `up` builds its 0.6.1 release with `stack/group-host/private-network.patch`,
   which adds two settings for that, off unless set, unless the file names `build:` or `image:`. The
   images workflow publishes that image with the relay's, and `up` pulls it where the registry has one
-  built from the same files; where it has none, `up` builds it, which compiles Rust. The host runs in
-  a DNS container of its own, `grouphost-<name>-dns`, as Slingshot does. Its members' spaces want a
-  PDS on `spaces-alpha-20261124`, and the spec's `org.atgrp` lexicons in `lexicons.publish`. Beside
+  built from the same files. Where it has none, the first `up` compiles it, which takes a few
+  minutes and needs GitHub, crates.io and knotless.dev; the release's image is amd64 only, so on an
+  arm64 machine that build runs under emulation and is much slower. The host runs in a DNS container
+  of its own, `grouphost-<name>-dns`, as Slingshot does. Its members' spaces want a PDS on
+  `spaces-alpha-20261124`, and the spec's `org.atgrp` lexicons in `lexicons.publish`. Another app's
+  permission set is read from public DNS, so one published only on a snowglobe is not found. Beside
   an atgrp group host `gh`, another can no longer be named `gh-console` or `gh-dns`.
-  `kind: opensocial` is deprecated in favour of `kind: atgrp`. It still works unchanged, and will be
-  removed in a later release.
+
+- **`kind: opensocial` is deprecated in favour of `kind: atgrp`.** It still works unchanged, prints
+  nothing about it, and will be removed in a later release. The two are different hosts for
+  different specs, so no group carries over: a host switched to `atgrp` starts empty, in a volume of
+  its own, `atgrp-<name>-data`. The old host's volume, `<project>_grouphost-<name>-data`, stays until
+  you remove it with `docker volume rm`; `snowglobe down -v` no longer reaches it.
 
 - **A short name for the spaces alpha of 2026-11-24: `image: spaces-alpha-20261124`.** It is
   atproto's `1f510f8e` (the revision its image's label names), built the same minute as

@@ -200,11 +200,14 @@ and `node` on its path and the console at `/app/build`: snowglobe runs the two w
 health checks ask with node. Its groups' spaces need members on a PDS of the
 spaces alpha it was made for, `image: spaces-alpha-20261124`, and members' PDSes learn its space types
 and permission sets from the lexicon authority: put the spec's `lexicons/org/atgrp/` in your
-`lexicons.publish` folder. Anyone may start a group. An app proxies a member's call to it at
+`lexicons.publish` folder. The host itself reads another app's permission set, which an app signing in
+as a group may ask for, from public DNS, so one published only on a snowglobe is not found. Anyone may
+start a group. An app proxies a member's call to it at
 `${grouphosts.<name>.did}#atgrp`.
 
 `opensocial`, the older kind, is deprecated. It still works unchanged, and will be removed in a later
-release. It is
+release. Switching a host to `atgrp` carries no group over: it starts empty, in a volume of its own,
+and the old one, `<project>_grouphost-<name>-data`, stays until `docker volume rm`. `opensocial` is
 [atproto-group-host](https://github.com/tompscanlan/atproto-group-host), which publishes no image,
 so `up` builds it from a checkout with the repo's own Dockerfile, on every run (Docker's cache keeps
 an unchanged one quick). The checkout is the group host's `build` folder in the file, else
