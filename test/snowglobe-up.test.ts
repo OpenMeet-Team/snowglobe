@@ -132,6 +132,7 @@ function globeRoot() {
       `  'run -d --name snowglobe-router'*) touch ${up};;`,
       `  'rm -f snowglobe-router') rm -f ${up};;`,
       `  *'com.docker.compose.project=other'*) echo 0123abcd; exit 0;;`,
+      `  *'ps -q --status running nginx') [ -n "$SHIM_NGINX_UP" ] && echo 4567ef01; exit 0;;`,
       'esac',
       'exit "${SHIM_EXIT:-1}"',
       '',
@@ -228,6 +229,20 @@ describe('snowglobe up and down', () => {
     writeFileSync(join(r, 'stack/page/snowglobe.conf'), '# changed\n');
     sg(r, ['up'], env);
     expect(calls()).toEqual(['restart nginx', 'exec -T nginx nginx -s reload', 'restart nginx', 'restart nginx']);
+  });
+
+  it('up has a running nginx load the routes before pass 1, whose one-shots crawl through it', () => {
+    // A group host switched to atgrp is behind other containers, and nginx compose leaves running
+    // still sends its name to the old one; relay-init-grouphosts crawls it in pass 1.
+    const env = { SG_PROJECT: 'mine', SHIM_EXIT: '0', SG_NGINX_WAIT: '1', SG_BIND: '127.0.0.1' };
+    const steps = (r: string) => dockerLog(r).split('\n').filter((l) => / (up -d --remove-orphans|restart nginx|exec -T nginx nginx -s reload)$/.test(l)).map((l) => l.replace(/^.* (up|restart|exec) /, '$1 '));
+    const running = globeRoot();
+    sg(running, ['up'], { ...env, SHIM_NGINX_UP: '1' });
+    expect(steps(running)).toEqual(['exec -T nginx nginx -s reload', 'up -d --remove-orphans', 'restart nginx']);
+    // None running, as on a first up: pass 1 starts it with them.
+    const first = globeRoot();
+    sg(first, ['up'], env);
+    expect(steps(first)).toEqual(['up -d --remove-orphans', 'restart nginx']);
   });
 
   it('up refuses a SG_BIND that is not loopback before any docker command', () => {
