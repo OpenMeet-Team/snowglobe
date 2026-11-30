@@ -1,6 +1,6 @@
 name: Images
 
-# The images `snowglobe up` pulls instead of building (slingshot, pdsls, relay), on a release tag.
+# The images `snowglobe up` pulls instead of building (scripts/publish-images.mjs), on a release tag.
 # Run by hand to publish them for the commit you are on.
 on:
   push:

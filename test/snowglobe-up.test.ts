@@ -9,7 +9,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 // @ts-expect-error: a plain .mjs module, without types
-import { accountPrefixes, bindFilesToRemove, endingClash, mergeRoutes, nameFails, nameFinding, startedAfterRelay, tryName } from '../lib/up.mjs';
+import { accountPrefixes, bindFilesToRemove, buildingMessage, endingClash, mergeRoutes, nameFails, nameFinding, relayDials, startedAfterRelay, tryName } from '../lib/up.mjs';
 
 const ROOT = join(__dirname, '..');
 const FOUR = join(ROOT, 'test/snowglobe/four.yml');
@@ -35,6 +35,25 @@ describe('what up writes', () => {
     // A rerun that changed nothing, a container that never started, a service with no container.
     expect(startedAfterRelay(relay, { 'pds-main': [before], nginx: [before] })).toBeNull();
     expect(startedAfterRelay(relay, { 'pds-main': ['0001-01-01T00:00:00Z'], nginx: [] })).toBeNull();
+  });
+
+  it('names the group hosts it builds, and says an atgrp one from the stack takes a while', () => {
+    const services = { 'grouphost-gh': { image: 'snowglobe-group-host:abc123' }, 'grouphost-os': { image: 'mine-grouphost-os' }, proxy: { image: 'snowglobe-proxy:abc123' } };
+    expect(buildingMessage({ builds: [], toBuild: ['proxy'], services })).toBe('Building images');
+    expect(buildingMessage({ builds: ['grouphost-os'], toBuild: ['grouphost-os'], services })).toBe('Building images (grouphost-os)');
+    expect(buildingMessage({ builds: ['grouphost-os'], toBuild: ['grouphost-os', 'grouphost-gh'], services })).toBe(
+      'Building images (grouphost-os grouphost-gh): group-host compiles from source, which takes a few minutes the first time',
+    );
+  });
+
+  it('counts each group host among what the relay dials, as it crawls them like a PDS', () => {
+    const dials = relayDials({ pds: ['alpha', 'beta'], grouphosts: ['gh', 'os'] });
+    expect(dials.sort()).toEqual(['grouphost-gh', 'grouphost-os', 'nginx', 'pds-alpha', 'pds-beta']);
+    expect(relayDials({ pds: ['alpha'], grouphosts: [] })).toEqual(['pds-alpha', 'nginx']);
+    // A group host that came back after the relay started restarts it.
+    const relay = ['2026-11-26T10:00:00.000000000Z'];
+    const times = Object.fromEntries(dials.map((s: string) => [s, ['2026-11-26T09:59:00.000000000Z']]));
+    expect(startedAfterRelay(relay, { ...times, 'grouphost-gh': ['2026-11-26T10:00:01.000000000Z'] })).toBe('grouphost-gh');
   });
 });
 
@@ -93,7 +112,7 @@ describe("what up does with the globe's own name", () => {
 function globeRoot() {
   // realpath: on macOS tmpdir() is under /var, a link to /private/var, which is what a command's cwd reports.
   const r = mkdtempSync(join(realpathSync(tmpdir()), 'snowglobe-up-'));
-  for (const d of ['bin', 'lib', 'stack/https/dns', 'stack/https/proxy', 'stack/pdsls', 'stack/jetstream', 'stack/cdn']) cpSync(join(ROOT, d), join(r, d), { recursive: true });
+  for (const d of ['bin', 'lib', 'stack/https/dns', 'stack/https/proxy', 'stack/pdsls', 'stack/jetstream', 'stack/cdn', 'stack/group-host']) cpSync(join(ROOT, d), join(r, d), { recursive: true });
   cpSync(join(ROOT, 'stack/https/nginx.conf.template'), join(r, 'stack/https/nginx.conf.template'));
   symlinkSync(join(ROOT, 'node_modules'), join(r, 'node_modules'));
   writeFileSync(join(r, 'package.json'), '{"type": "module"}\n');
@@ -113,6 +132,7 @@ function globeRoot() {
       `  'run -d --name snowglobe-router'*) touch ${up};;`,
       `  'rm -f snowglobe-router') rm -f ${up};;`,
       `  *'com.docker.compose.project=other'*) echo 0123abcd; exit 0;;`,
+      `  *'ps -q --status running nginx') [ -n "$SHIM_NGINX_UP" ] && echo 4567ef01; exit 0;;`,
       'esac',
       'exit "${SHIM_EXIT:-1}"',
       '',
@@ -209,6 +229,23 @@ describe('snowglobe up and down', () => {
     writeFileSync(join(r, 'stack/page/snowglobe.conf'), '# changed\n');
     sg(r, ['up'], env);
     expect(calls()).toEqual(['restart nginx', 'exec -T nginx nginx -s reload', 'restart nginx', 'restart nginx']);
+  });
+
+  it('up has a running nginx load the routes before pass 1, whose one-shots crawl through it', () => {
+    // A group host switched to atgrp is behind other containers, and nginx compose leaves running
+    // still sends its name to the old one; relay-init-grouphosts crawls it in pass 1.
+    const env = { SG_PROJECT: 'mine', SHIM_EXIT: '0', SG_NGINX_WAIT: '1', SG_BIND: '127.0.0.1' };
+    const steps = (r: string) => dockerLog(r).split('\n').filter((l) => / (up -d --remove-orphans|restart nginx|exec -T nginx nginx -s reload)$/.test(l)).map((l) => l.replace(/^.* (up|restart|exec) /, '$1 '));
+    const running = globeRoot();
+    sg(running, ['up'], { ...env, SHIM_NGINX_UP: '1' });
+    expect(steps(running)).toEqual(['exec -T nginx nginx -s reload', 'up -d --remove-orphans', 'restart nginx']);
+    // A rerun with the template as nginx last started with it: reloaded before pass 1 and after, as before.
+    sg(running, ['up'], { ...env, SHIM_NGINX_UP: '1' });
+    expect(steps(running).slice(3)).toEqual(['exec -T nginx nginx -s reload', 'up -d --remove-orphans', 'exec -T nginx nginx -s reload']);
+    // None running, as on a first up: pass 1 starts it with them.
+    const first = globeRoot();
+    sg(first, ['up'], env);
+    expect(steps(first)).toEqual(['up -d --remove-orphans', 'restart nginx']);
   });
 
   it('up refuses a SG_BIND that is not loopback before any docker command', () => {
