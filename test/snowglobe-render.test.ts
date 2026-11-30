@@ -564,7 +564,14 @@ describe('snowglobe render: atgrp group hosts', () => {
     const conf = files['nginx/globe.conf'];
     const gh = conf.slice(conf.indexOf('# gh: '), conf.indexOf('# gh2: '));
     expect(gh).toContain('server_name gh.mine.test;\n    location / {\n        set $upstream http://grouphost-gh-console:2601;');
-    expect(gh).toContain('location ~ ^/(xrpc|oauth|\\.well-known|img)/ {\n        set $upstream http://grouphost-gh-dns:2600;');
+    // The one regex location, sending to the host, and the paths it takes: the release's proxy rules
+    // and its MCP server's, which serves at /mcp itself.
+    const [, regex] = gh.match(/location ~ (\S+) \{\n {8}set \$upstream http:\/\/grouphost-gh-dns:2600;/) ?? [];
+    const toHost = (path: string) => new RegExp(regex).test(path);
+    for (const path of ['/xrpc/_health', '/oauth/authorize', '/.well-known/did.json', '/img/a.png', '/mcp', '/mcp/register', '/mcp/authorize', '/mcp/token'])
+      expect(toHost(path), path).toBe(true);
+    for (const path of ['/', '/console/groups', '/_app/version.json', '/mcpx', '/mcp-app', '/xrpc'])
+      expect(toHost(path), path).toBe(false);
     expect(gh).toContain('server_name *.gh.mine.test;\n    location / {\n        set $upstream http://grouphost-gh-dns:2600;');
     expect(files['nginx/page.inc']).toContain('set $gh_gh http://grouphost-gh-dns:2600;');
     expect(files['leaf-names'].split('\n')).toEqual(expect.arrayContaining(['gh.mine.test', '*.gh.mine.test']));
