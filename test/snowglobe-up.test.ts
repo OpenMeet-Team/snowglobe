@@ -239,6 +239,9 @@ describe('snowglobe up and down', () => {
     const running = globeRoot();
     sg(running, ['up'], { ...env, SHIM_NGINX_UP: '1' });
     expect(steps(running)).toEqual(['exec -T nginx nginx -s reload', 'up -d --remove-orphans', 'restart nginx']);
+    // A rerun with the template as nginx last started with it: reloaded before pass 1 and after, as before.
+    sg(running, ['up'], { ...env, SHIM_NGINX_UP: '1' });
+    expect(steps(running).slice(3)).toEqual(['exec -T nginx nginx -s reload', 'up -d --remove-orphans', 'exec -T nginx nginx -s reload']);
     // None running, as on a first up: pass 1 starts it with them.
     const first = globeRoot();
     sg(first, ['up'], env);

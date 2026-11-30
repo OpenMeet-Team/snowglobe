@@ -116,7 +116,7 @@ is: that host's image runs as root, and this one as `node`, which could not writ
 
 The host and its console run from that image as `grouphost-<name>` (port 2600) and
 `grouphost-<name>-console` (2601). At `<name>.<domain>` nginx sends `/xrpc/`, `/oauth/`,
-`/.well-known/`, `/img/` and `/mcp` (its MCP server) to the host, the `subscribeRepos` websocket among them, and the rest to
+`/.well-known/`, `/img/` and its MCP server's `/mcp` to the host (the `subscribeRepos` websocket is under `/xrpc/`), and the rest to
 the console; every name under it, a group's handle, goes to the host. The host is a Rust program,
 which the Node preload that sends a PDS's lookups to nginx does not reach, so, like Slingshot, it runs
 in the network namespace of a dnsmasq, `grouphost-<name>-dns`, that answers nginx's address for every
