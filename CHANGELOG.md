@@ -2,7 +2,7 @@
 
 Changes to the default stack that existing setups will notice:
 
-## Unreleased
+## v0.8.0 (2026-11-29)
 
 - **A second kind of group host, `kind: atgrp`: [group-host](https://github.com/bluesky-social/group-host),
   the Atmosphere Groups host.** It runs as its release does, the host and its console from one image,
