@@ -104,7 +104,8 @@ https. On a snowglobe every name is nginx's, a private address, with a certifica
 the released image signs nobody in. `stack/group-host/Dockerfile` builds the release's commit with
 `stack/group-host/private-network.patch`, which adds two settings, both off unless set:
 `EXTRA_CA_CERTS`, a PEM file of certificate authorities it trusts beside the public ones, and
-`PRIVATE_ADDRESSES=on`. It copies the two programs into the release's image, which supplies the
+`PRIVATE_ADDRESSES=on`, which lets it fetch from any address, on plain http as well as https (from
+0.7.0 on, the guard's test-network mode has no https-only form). It copies the two programs into the release's image, which supplies the
 console. The build needs GitHub, crates.io and knotless.dev (the registry of the atproto crate it
 uses), and compiles Rust. The release's image is published for amd64 alone, so both stages are held
 to `linux/amd64`, and a build on an arm64 machine runs under emulation. The image's `atgrp` command
