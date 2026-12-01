@@ -538,7 +538,7 @@ describe('snowglobe render: atgrp group hosts', () => {
       HANDLE_DOMAIN: '.gh.mine.test',
       DATA_DIR: '/data',
       PLC_URL: 'http://plc:2582',
-      HANDLE_RESOLVERS: 'well-known:https',
+      HANDLE_RESOLVERS: 'well-known',
       SIGNUP_PDS: 'https://alpha.mine.test',
       RATE_LIMITS: 'off',
       EXTRA_CA_CERTS: '/https/ca.crt',

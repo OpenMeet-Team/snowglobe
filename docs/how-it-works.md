@@ -121,7 +121,7 @@ the console; every name under it, a group's handle, goes to the host. The host i
 which the Node preload that sends a PDS's lookups to nginx does not reach, so, like Slingshot, it runs
 in the network namespace of a dnsmasq, `grouphost-<name>-dns`, that answers nginx's address for every
 name under the domain, and nginx reaches it as `grouphost-<name>-dns:2600`. It publishes its groups to
-the snowglobe's PLC, resolves a handle at its own name (`HANDLE_RESOLVERS=well-known:https`), sends
+the snowglobe's PLC, resolves a handle at its own name (`HANDLE_RESOLVERS=well-known`, over https), sends
 someone with no account to the PDS init seeds, and has no rate limits: a test network wants none.
 From 0.4.1 the host itself asks each relay in its `PDS_CRAWLERS` to crawl it, as it starts and every
 20 minutes after; snowglobe sets none, and `relay-init-grouphosts` has the relay crawl it like a PDS.
