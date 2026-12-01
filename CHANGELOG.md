@@ -10,6 +10,10 @@ Changes to the default stack that existing setups will notice:
   too), and `EXTRA_CA_CERTS` is as before. Its handle resolver is set as `well-known`, the form
   0.7.0 and later take (0.6.1's `well-known:https` stops them starting). The image's tag changes,
   so the first `up` after this pulls or builds it again.
+- **snowglobe's own requests to a snowglobe's names skip any proxy in the environment.** Under Node's
+  `NODE_USE_ENV_PROXY=1`, a request that snowglobe points at the snowglobe's loopback address went
+  to `HTTPS_PROXY` instead, which can't reach it (seen in a sandboxed box, where the certs test
+  "reaches a globe name…" failed). A globe on the cluster (`SG_PUBLIC=1`) still goes through it.
 
 ## v0.8.0 (2026-11-29)
 
