@@ -2,6 +2,20 @@
 
 Changes to the default stack that existing setups will notice:
 
+## Unreleased
+
+- **`kind: atgrp` runs group-host 0.8.0.** `up` builds its 0.8.0 release with
+  `stack/group-host/private-network.patch`, carried over: the release asks others' servers through
+  atproto-client's guard now, so `PRIVATE_ADDRESSES=on` lets that guard ask any address (on http
+  too), and `EXTRA_CA_CERTS` is as before. Its handle resolver is set as `well-known`, the form
+  0.7.0 and later take (0.6.1's `well-known:https` stops them starting), so a `build:` or `image:` of
+  0.6.1 or earlier now starts but finds no handle; move it to 0.7.0 or later. The image's tag changes,
+  so the first `up` after this pulls or builds it again.
+- **snowglobe's own requests to a snowglobe's names skip any proxy in the environment.** Under Node's
+  `NODE_USE_ENV_PROXY=1`, a request that snowglobe points at the snowglobe's loopback address went
+  to `HTTPS_PROXY` instead, which can't reach it (seen in a sandboxed box, where the certs test
+  "reaches a globe name…" failed). A globe on the cluster (`SG_PUBLIC=1`) still goes through it.
+
 ## v0.8.0 (2026-11-29)
 
 - **A second kind of group host, `kind: atgrp`: [group-host](https://github.com/bluesky-social/group-host),
