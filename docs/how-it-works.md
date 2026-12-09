@@ -101,11 +101,13 @@ published as `ghcr.io/bluesky-social/group-host:<version>`. The released host tr
 certificate authorities built into it, and fetches what an account or an app names (a person's
 sign-in at their PDS, an app's client metadata) from public addresses alone while its public URL is
 https. On a snowglobe every name is nginx's, a private address, with a certificate from your CA, so
-the released image signs nobody in. `stack/group-host/Dockerfile` builds the release's commit with
+the released image signs nobody in. `stack/group-host/Dockerfile` builds the release's commit (0.15.0, which
+`ghcr.io/bluesky-social/group-host:0.15.0` is, pinned there by digest) with
 `stack/group-host/private-network.patch`, which adds two settings, both off unless set:
 `EXTRA_CA_CERTS`, a PEM file of certificate authorities it trusts beside the public ones, and
 `PRIVATE_ADDRESSES=on`, which lets it fetch from any address, on plain http as well as https (from
-0.7.0 on, the guard's test-network mode has no https-only form). It copies the two programs into the release's image, which supplies the
+0.7.0 on, the guard's test-network mode has no https-only form). Every client the host builds trusts the extra authorities, the one for long reads (an account's repo, a
+file) as well as the one for lookups. It copies the two programs into the release's image, which supplies the
 console. The build needs GitHub, crates.io and knotless.dev (the registry of the atproto crate it
 uses), and compiles Rust. The release's image is published for amd64 alone, so both stages are held
 to `linux/amd64`, and a build on an arm64 machine runs under emulation. The image's `atgrp` command
@@ -123,7 +125,9 @@ which the Node preload that sends a PDS's lookups to nginx does not reach, so, l
 in the network namespace of a dnsmasq, `grouphost-<name>-dns`, that answers nginx's address for every
 name under the domain, and nginx reaches it as `grouphost-<name>-dns:2600`. It publishes its groups to
 the snowglobe's PLC, resolves a handle at its own name (`HANDLE_RESOLVERS=well-known`, over https), sends
-someone with no account to the PDS init seeds, and has no rate limits: a test network wants none.
+someone with no account to the PDS init seeds, has no rate limits and lets anyone signed in start a group
+(`INVITE_REQUIRED=false`; from 0.10.0 a host starts groups for its founders alone unless told otherwise):
+a test network wants no gate.
 From 0.4.1 the host itself asks each relay in its `PDS_CRAWLERS` to crawl it, as it starts and every
 20 minutes after; snowglobe sets none, and `relay-init-grouphosts` has the relay crawl it like a PDS.
 To recreate `grouphost-<name>-dns`, recreate the host with it.
