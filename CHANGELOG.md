@@ -2,7 +2,7 @@
 
 Changes to the default stack that existing setups will notice:
 
-## Unreleased
+## v0.9.0 (2026-12-09)
 
 - **`kind: atgrp` runs group-host 0.15.0.** `up` builds its 0.15.0 release with
   `stack/group-host/private-network.patch`, carried over: the release asks others' servers through
