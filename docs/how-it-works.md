@@ -127,7 +127,8 @@ name under the domain, and nginx reaches it as `grouphost-<name>-dns:2600`. It p
 the snowglobe's PLC, resolves a handle at its own name (`HANDLE_RESOLVERS=well-known`, over https), sends
 someone with no account to the PDS init seeds, has no rate limits and lets anyone signed in start a group
 (`INVITE_REQUIRED=false`; from 0.10.0 a host starts groups for its founders alone unless told otherwise):
-a test network wants no gate.
+a test network wants no gate. A file can change those three, and add the host's other settings
+([Settings for a PDS or a group host](snowglobe.md#settings-for-a-pds-or-a-group-host)).
 From 0.4.1 the host itself asks each relay in its `PDS_CRAWLERS` to crawl it, as it starts and every
 20 minutes after; snowglobe sets none, and `relay-init-grouphosts` has the relay crawl it like a PDS.
 To recreate `grouphost-<name>-dns`, recreate the host with it.

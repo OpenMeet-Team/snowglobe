@@ -14,6 +14,18 @@ Changes to the default stack that existing setups will notice:
   From 0.10.0 a host starts groups for its founders alone unless `INVITE_REQUIRED` is `false`, so
   snowglobe sets it to `false`: anyone signed in may still start a group, as before. The image's tag
   changes, so the first `up` after this pulls or builds it again (the Rust build takes a while).
+- **A PDS and a group host take extra settings: `env:` under a `pds:` or a `grouphosts:` entry.** A
+  map of `NAME: value` the server's container gets after snowglobe's own, for what the server reads
+  and snowglobe does not set (`PDS_SERVICE_NAME`, `PDS_TERMS_OF_SERVICE_URL`, a group host's
+  `RESERVED_ADDRESSES`, `SERVICE_NAME`, `PRIMARY_COLOR`, `HOST_ADMINS`). Values take the same `${name}`
+  placeholders as an app's `env:`, except the names filled in after `up` (an account's DID, the lexicon
+  authority's DID, the CA's file), which are refused with an error: a server's settings are fixed when
+  it starts. A name that wires the server into the network (its address, ports, data folder, the PLC,
+  the CA, its secrets, `PDS_INVITE_REQUIRED`, which `invites:` sets) is refused too, with its reason;
+  a policy name snowglobe sets, such as a group host's `INVITE_REQUIRED`, `RATE_LIMITS` and
+  `SIGNUP_PDS`, can be changed. The lists are in
+  [Settings for a PDS or a group host](docs/snowglobe.md#settings-for-a-pds-or-a-group-host). A file
+  that had no `env:` renders as before.
 - **snowglobe's own requests to a snowglobe's names skip any proxy in the environment.** Under Node's
   `NODE_USE_ENV_PROXY=1`, a request that snowglobe points at the snowglobe's loopback address went
   to `HTTPS_PROXY` instead, which can't reach it (seen in a sandboxed box, where the certs test

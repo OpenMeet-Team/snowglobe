@@ -177,7 +177,8 @@ The names follow the file: the section, the name you gave it, then the field. Ev
 
 `snowglobe check` reads the names with the rest of the file: a misspelled one is an error at
 `apps[0].env.<NAME>` that lists what exists ("pds.nope is not a PDS in this file: main"), and so is the address of a service the file turns off. Account names must be unique in the
-file.
+file. A PDS's or a group host's own `env:` takes the same names, but not the ones in the last row, which come after it has started
+([Settings for a PDS or a group host](snowglobe.md#settings-for-a-pds-or-a-group-host)).
 
 ## Tools for an app
 
