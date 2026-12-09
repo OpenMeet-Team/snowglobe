@@ -23,9 +23,14 @@ Changes to the default stack that existing setups will notice:
   it starts. A name that wires the server into the network (its address, ports, data folder, the PLC,
   the CA, its secrets, `PDS_INVITE_REQUIRED`, which `invites:` sets) is refused too, with its reason;
   a policy name snowglobe sets, such as a group host's `INVITE_REQUIRED`, `RATE_LIMITS` and
-  `SIGNUP_PDS`, can be changed. The lists are in
+  `SIGNUP_PDS`, can be changed. An atgrp host's `DID_WEB_SCHEME` and `DID_WEB_HOSTS` are refused too:
+  did:web is read over https through nginx. A value is a string, so quote one YAML would read as a
+  number (`1.0`, `0x1F`, `007`). The lists are in
   [Settings for a PDS or a group host](docs/snowglobe.md#settings-for-a-pds-or-a-group-host). A file
   that had no `env:` renders as before.
+- **A string that YAML 1.2 reads as an octal number (`0o17`) is written to the compose file in quotes.**
+  The compose file is written as YAML 1.1, which leaves it bare, and compose then read it back as 15.
+  This only matters for an `env:` value of that form.
 - **snowglobe's own requests to a snowglobe's names skip any proxy in the environment.** Under Node's
   `NODE_USE_ENV_PROXY=1`, a request that snowglobe points at the snowglobe's loopback address went
   to `HTTPS_PROXY` instead, which can't reach it (seen in a sandboxed box, where the certs test

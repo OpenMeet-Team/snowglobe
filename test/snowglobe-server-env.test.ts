@@ -95,6 +95,36 @@ describe('pds[].env and grouphosts[].env: the file', () => {
     expect(errorsOf(file({ env: { A: '${accounts.alice.password}' } }))[0]).toMatch(/^pds\[0\]\.env\.A: /);
   });
 
+  it("refuses the did:web settings on an atgrp host, which would break resolving the globe's own hosts", () => {
+    for (const name of ['DID_WEB_SCHEME', 'DID_WEB_HOSTS'])
+      expect(errorsOf(file({}, [{ name: 'gh', kind: 'atgrp', env: { [name]: 'http' } }])), name).toEqual([
+        `grouphosts[0].env.${name}: snowglobe sets ${name} itself, and a file cannot change it: did:web is read over https through nginx`,
+      ]);
+  });
+
+  it('lets through a name snowglobe does not set, such as DNS_SERVERS', () => {
+    expect(errorsOf(file({}, [{ name: 'gh', kind: 'atgrp', env: { DNS_SERVERS: '127.0.0.1:53' } }]))).toEqual([]);
+  });
+
+  it('takes a setting named __proto__ as any other, with no prototype to land on', () => {
+    // JSON.parse makes an own property of it, as YAML does.
+    const env = JSON.parse('{"__proto__": "x", "OK": "y"}');
+    const { globe, errors } = checkGlobe(file({ env }));
+    expect(errors).toEqual([]);
+    expect(Object.keys(globe.pds[0].env)).toEqual(['__proto__', 'OK']);
+    expect(Object.getPrototypeOf(globe.pds[0].env)).toBeNull();
+    expect(({} as { polluted?: string }).polluted).toBeUndefined();
+    // And the compose file has it as a setting, not as a change to the environment object.
+    const environment = render(file({ env })).services['pds-main'].environment;
+    expect(Object.keys(environment)).toContain('__proto__');
+    expect(environment.PDS_PORT).toBe('3000');
+  });
+
+  it('says only that the kind is unknown, not what its settings would be, for a group host of an unknown kind', () => {
+    const errors = errorsOf(file({}, [{ name: 'gh', kind: 'nope', env: { PORT: '1', A: 'b' } }]));
+    expect(wheres(errors)).toEqual(['grouphosts[0].kind']);
+  });
+
   it('points an unknown or malformed name in a value at where it is', () => {
     expect(errorsOf(file({ env: { A: '${pds.nope.url}' } }))).toEqual(['pds[0].env.A: pds.nope is not a PDS in this file: main']);
     expect(errorsOf(file({}, [{ name: 'gh', kind: 'atgrp', env: { A: '${grouphosts.zz.url}' } }]))[0]).toMatch(/^grouphosts\[0\]\.env\.A: grouphosts\.zz is not a group host/);
@@ -156,6 +186,48 @@ describe('pds[].env and grouphosts[].env: the compose file', () => {
       expect(own.filter((n) => !set.includes(n)), `${kind}: listed as changeable but not set`).toEqual([]);
       expect(own.filter((n) => n in refused), `${kind}: in both lists`).toEqual([]);
     }
+  });
+
+  it("lets a changeable PDS setting replace snowglobe's own value", () => {
+    const base = render(file({})).services['pds-main'].environment;
+    // snowglobe's own value is compose's default for the setting, until the file names one.
+    expect(base.PDS_BSKY_APP_VIEW_URL).toContain('https://appview.invalid');
+    const env = render(file({ env: { PDS_BSKY_APP_VIEW_URL: 'https://appview.${domain}', PDS_EMAIL_FROM_ADDRESS: 'noreply@host.atmo.social' } })).services['pds-main'].environment;
+    expect(env.PDS_BSKY_APP_VIEW_URL).toBe('https://appview.mine.test');
+    expect(env.PDS_EMAIL_FROM_ADDRESS).toBe('noreply@host.atmo.social');
+    // What it did not name is as it was.
+    expect({ ...env, PDS_BSKY_APP_VIEW_URL: base.PDS_BSKY_APP_VIEW_URL, PDS_EMAIL_FROM_ADDRESS: base.PDS_EMAIL_FROM_ADDRESS }).toEqual(base);
+  });
+
+  // Each value is written to the compose file and read back, as YAML 1.2 (as compose reads it) and as
+  // YAML 1.1 (as it is written): it must come back the string the file had.
+  it('writes awkward values so they read back unchanged', () => {
+    const values = ['', ' lead', 'trail ', 'two\nlines', 'on', 'off', 'yes', 'no', 'y', 'n', 'null', '~', 'true', 'false', '1', '1.0', '0o17', '0x1F', '007', '1e3', '.inf', '2026-12-08', '- x', '# not a comment', 'a: b', '"quoted"', "it's", '*anchor', '&anchor', '!tag', '@at', '`tick`', '%percent', '{a}', '[a]', 'costs $5'];
+    const env = Object.fromEntries(values.map((v, i) => [`V${i}`, v]));
+    // Values go through the file as strings, so a file must quote them: JSON does that.
+    const text = renderGlobe(checkGlobe(file({ env })).globe, base, { stateDir: STATE })['compose.yml'];
+    for (const version of ['1.2', '1.1'] as const) {
+      const back = parse(text, { version }).services['pds-main'].environment;
+      values.forEach((v, i) => expect(back[`V${i}`], `${JSON.stringify(v)} as YAML ${version}`).toBe(v.replaceAll('$', '$$$$')));
+    }
+  });
+
+  it('writes a string that YAML 1.2 reads as an octal number in quotes', () => {
+    const text = renderGlobe(checkGlobe(file({ env: { MODE: '0o17' } })).globe, base, { stateDir: STATE })['compose.yml'];
+    expect(text).toMatch(/MODE: "0o17"/);
+    expect(parse(text).services['pds-main'].environment.MODE).toBe('0o17');
+  });
+
+  it('stops rendering with the setting named when a value holds a name known only after up', () => {
+    const { globe } = checkGlobe(file({ env: { A: 'x' } }, [{ name: 'gh', kind: 'atgrp', env: { B: 'y' } }]));
+    // check refuses these in a file; render is the second line, for a globe built another way.
+    globe.pds[0].env.A = '${accounts.alice.did}';
+    expect(() => renderGlobe(globe, base, { stateDir: STATE })).toThrow(/A: accounts\.alice\.did is known only after snowglobe up/);
+    globe.pds[0].env.A = '${pds.nope.url}';
+    expect(() => renderGlobe(globe, base, { stateDir: STATE })).toThrow(/A: pds\.nope is not a PDS/);
+    globe.pds[0].env.A = 'x';
+    globe.grouphosts[0].env.B = '${ca.file}';
+    expect(() => renderGlobe(globe, base, { stateDir: STATE })).toThrow(/B: ca\.file is known only after snowglobe up/);
   });
 
   const docker = spawnSync('docker', ['compose', 'version']).status === 0;
