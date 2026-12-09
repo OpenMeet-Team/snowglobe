@@ -540,6 +540,8 @@ describe('snowglobe render: atgrp group hosts', () => {
       PLC_URL: 'http://plc:2582',
       HANDLE_RESOLVERS: 'well-known',
       SIGNUP_PDS: 'https://alpha.mine.test',
+      // 0.10.0 and later start groups for founders only unless told otherwise; a test network lets anyone.
+      INVITE_REQUIRED: 'false',
       RATE_LIMITS: 'off',
       EXTRA_CA_CERTS: '/https/ca.crt',
       PRIVATE_ADDRESSES: 'on',

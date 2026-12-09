@@ -1,8 +1,8 @@
 diff --git a/crates/group-host/src/config.rs b/crates/group-host/src/config.rs
-index 63b948a..6eaa0e2 100644
+index cfd411a..33ad4e3 100644
 --- a/crates/group-host/src/config.rs
 +++ b/crates/group-host/src/config.rs
-@@ -84,6 +84,14 @@ pub struct Config {
+@@ -96,6 +96,14 @@ pub struct Config {
      /// Whether it limits how much one caller asks, `RATE_LIMITS`: `on`,
      /// unless `off` (`limits`).
      pub rate_limits: bool,
@@ -17,9 +17,9 @@ index 63b948a..6eaa0e2 100644
      /// How it shows itself to people: its name, logo and pages.
      pub brand: Brand,
  }
-@@ -307,6 +315,15 @@ impl Config {
-             Some("off") => false,
-             Some(other) => bail!("RATE_LIMITS is on or off, not {other}"),
+@@ -341,6 +349,15 @@ impl Config {
+             Some("false" | "off") => false,
+             Some(other) => bail!("INVITE_REQUIRED is true or false, not {other}"),
          };
 +        // Empty, as a compose file passes one left unset, it names none.
 +        let extra_ca_certs = var("EXTRA_CA_CERTS")
@@ -33,7 +33,7 @@ index 63b948a..6eaa0e2 100644
          let brand = Brand::from(&var)?;
          Ok(Config {
              port,
-@@ -330,6 +347,8 @@ impl Config {
+@@ -366,6 +383,8 @@ impl Config {
              logs_keep,
              domain_check_at,
              rate_limits,
@@ -43,18 +43,18 @@ index 63b948a..6eaa0e2 100644
          })
      }
 diff --git a/crates/group-host/src/lib.rs b/crates/group-host/src/lib.rs
-index d777e3b..3fbc42f 100644
+index fa44c05..5010af3 100644
 --- a/crates/group-host/src/lib.rs
 +++ b/crates/group-host/src/lib.rs
-@@ -67,6 +67,7 @@ pub mod time;
+@@ -74,6 +74,7 @@ pub mod time;
  pub mod token_writes;
  pub mod xrpc;
  
 +use anyhow::Context;
- use atproto_client::guard::{Guard, Guarded};
- use atproto_client::identity::{HandleResolver, Resolver};
- use axum::routing::{get, post};
-@@ -129,7 +130,9 @@ impl Host {
+ use atproto_client::guard::{Dns, Guard, Guarded};
+ use atproto_client::identity::{self, HandleResolver, Resolver};
+ use atproto_client::lexicon;
+@@ -141,7 +142,9 @@ impl Host {
          let logs = logs::Logs::open(&config.data_dir.join("logs.sqlite"), config.logs_keep)?;
          let stats = stats::Stats::open(&config.data_dir.join("stats.sqlite"))?;
          let plc = plc::Directory::new(&config.plc_url);
@@ -65,7 +65,7 @@ index d777e3b..3fbc42f 100644
              true => Guard::allowing_private(),
              false => Guard::strict(),
          };
-@@ -178,11 +181,39 @@ pub const OUTGOING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
+@@ -195,11 +198,45 @@ pub const OUTGOING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
  /// message completed"), so the host drops one before that can happen.
  pub const IDLE_AT_MOST: std::time::Duration = std::time::Duration::from_secs(4);
  
@@ -85,13 +85,21 @@ index d777e3b..3fbc42f 100644
 +    let refused = || format!("EXTRA_CA_CERTS is no PEM file of certificates: {named}");
 +    let pem = std::fs::read(path).with_context(refused)?;
 +    let roots = reqwest::Certificate::from_pem_bundle(&pem).with_context(refused)?;
-+    let add = reqwest::ClientBuilder::add_root_certificate;
-+    let checked = roots.iter().cloned().fold(reqwest::Client::builder(), add);
++    let checked = trusting(reqwest::Client::builder(), &roots);
 +    if roots.is_empty() || checked.build().is_err() {
 +        anyhow::bail!(refused());
 +    }
 +    *EXTRA_ROOTS.write().expect("not poisoned") = roots;
 +    Ok(())
++}
++
++/// `builder` trusting `roots` beside the public authorities.
++fn trusting(
++    builder: reqwest::ClientBuilder,
++    roots: &[reqwest::Certificate],
++) -> reqwest::ClientBuilder {
++    let add = reqwest::ClientBuilder::add_root_certificate;
++    roots.iter().cloned().fold(builder, add)
 +}
 +
  /// What every client of the host's for other servers is built from.
@@ -101,13 +109,26 @@ index d777e3b..3fbc42f 100644
          .timeout(OUTGOING_TIMEOUT)
 -        .pool_idle_timeout(IDLE_AT_MOST)
 +        .pool_idle_timeout(IDLE_AT_MOST);
-+    let roots = EXTRA_ROOTS.read().expect("not poisoned").clone();
-+    let add = reqwest::ClientBuilder::add_root_certificate;
-+    roots.into_iter().fold(builder, add)
++    trusting(builder, &EXTRA_ROOTS.read().expect("not poisoned"))
+ }
+ 
+ /// How long the host waits on a read that runs long by nature, a file or
+@@ -212,11 +249,12 @@ const READING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10 *
+ /// on after [`READING_TIMEOUT`] in all, or once its server is silent for
+ /// [`OUTGOING_TIMEOUT`], before answering or partway through the answer.
+ fn reading_client_builder() -> reqwest::ClientBuilder {
+-    reqwest::Client::builder()
++    let builder = reqwest::Client::builder()
+         .connect_timeout(OUTGOING_TIMEOUT)
+         .read_timeout(OUTGOING_TIMEOUT)
+         .timeout(READING_TIMEOUT)
+-        .pool_idle_timeout(IDLE_AT_MOST)
++        .pool_idle_timeout(IDLE_AT_MOST);
++    trusting(builder, &EXTRA_ROOTS.read().expect("not poisoned"))
  }
  
  /// A client for the host's requests to other servers.
-@@ -718,8 +749,10 @@ pub const USAGE: &str = "usage: group-host                 serve, as the environ
+@@ -871,8 +909,10 @@ pub const USAGE: &str = "usage: group-host                 serve, as the environ
                                    address the environment names now";
  
  /// What `group-host` does with `args` (without its own name): serves,

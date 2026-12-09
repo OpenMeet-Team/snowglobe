@@ -13,9 +13,9 @@
 # relay's does in relay/Dockerfile. The build needs no apt: only GitHub, crates.io and the atproto
 # crate's own registry at knotless.dev (the group host's .cargo/config.toml).
 
-# The release's commit (0.8.0). The image below is that release's, pinned by digest, as a tag can
+# The release's commit (0.15.0). The image below is that release's, pinned by digest, as a tag can
 # move; its org.opencontainers.image.revision label is this commit.
-ARG GROUP_HOST_COMMIT=613407c02e637ff890b3639d0bd769af6de11398
+ARG GROUP_HOST_COMMIT=538c4f5cf3e0977852679e29f6ca2b3e53e52b13
 
 # The release's image is published for linux/amd64 alone, so both stages are held to it: on an arm64
 # machine the programs would otherwise be built for arm64 and copied into an amd64 image. There the
@@ -38,5 +38,5 @@ RUN cargo build --profile deploy --locked -p group-host --bin group-host -p atgr
  && cp target/deploy/group-host target/deploy/atgrp / \
  && rm -rf target /usr/local/cargo/registry
 
-FROM --platform=linux/amd64 ghcr.io/bluesky-social/group-host:0.8.0@sha256:1f767f65c97a3ed06fb56df6ea4e6a658f374d825c4057bd9e453ed85a5e5b72
+FROM --platform=linux/amd64 ghcr.io/bluesky-social/group-host:0.15.0@sha256:1478298fcb0614a7a98805a3eb3b9a4e3aa1c42bf127dcef65b2d0c11c24cd11
 COPY --from=build /group-host /atgrp /usr/local/bin/

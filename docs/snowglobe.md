@@ -140,12 +140,16 @@ pds:                             # at least one; each is pds-<name> at https://<
                                  # spaces-alpha-20261124, the one of 2026-11-24 (1f510f8e, at:space/ URIs)
     bare_handles: true           # handles <name>.<domain>; at most one PDS. Others: <name>.<pds>.<domain>
     invites: required            # open (default) or required
+    env:                         # optional: more settings for this PDS (see "Settings for a PDS or a group host")
+      PDS_SERVICE_NAME: bookclub
   - name: regular
     image: ghcr.io/bluesky-social/pds:0.4.5037
 
 grouphosts:                      # optional; each is grouphost-<name> at https://<name>.<domain>
   - name: gh                     # its groups' handles are <group>.gh.<domain>
     kind: atgrp                  # group-host, the Atmosphere Groups host, built here unless build: or image:
+    env:                         # optional, as for a PDS
+      SERVICE_NAME: bookclub
   - name: os
     kind: opensocial             # atproto-group-host; deprecated, use atgrp
     build: ../atproto-group-host # a folder with a Dockerfile, from this file's folder; or image:
@@ -224,6 +228,72 @@ SG_OPENSOCIAL_BUILD=../atproto-group-host snowglobe up ../myapp/snowglobe.yml
 `render` and `up` stop before anything changes and say so. A group host makes its groups' accounts
 itself, takes no invite code, and resolves every name under the domain through nginx, its members'
 handles too. A group's handle resolves on the machine as soon as the group is made, like any handle.
+
+### Settings for a PDS or a group host
+
+A `pds:` or `grouphosts:` entry takes an optional `env:`, a map of `NAME: value`, for the settings the
+server reads that snowglobe does not set: how a PDS or a group host shows itself, the terms it links,
+the names a group host may not give out, and the rest of what its own documentation lists. The server's
+container gets them after snowglobe's own, so a value here replaces snowglobe's for a name in the list
+below that a file may change.
+
+```yaml
+pds:
+  - name: main
+    image: ghcr.io/bluesky-social/pds:0.4.600
+    invites: required
+    env:
+      PDS_SERVICE_NAME: atmo.social
+      PDS_PRIMARY_COLOR: "#155dfc"
+      PDS_TERMS_OF_SERVICE_URL: https://legal.host.atmo.social/terms
+grouphosts:
+  - name: gh
+    kind: atgrp
+    env:
+      INVITE_REQUIRED: "true"            # snowglobe starts it as false, so anyone may start a group
+      RESERVED_ADDRESSES: www,pds,help
+      SERVICE_NAME: atmo.garden
+      SIGNUP_PDS: ${pds.main.url}
+```
+
+A value is a string. YAML turns a bare `1.0` into the number 1, `0x1F` into 31 and `007` into 7 before
+snowglobe sees it, so quote anything that is not a plain integer or `true`/`false`. It may hold `${name}` placeholders
+as an app's `env:` does ([the names](your-app.md#snowglobe-env-know-where-things-are); `$$` is a literal
+`$`). A server's settings are fixed when it starts, which is before `up` has made any account, so only
+the names the file alone gives work here: the addresses of the PDSes, group hosts, apps and services,
+`domain`, `globe`, and an account's `.handle` and `.pds`. The names `up` fills in afterwards are
+refused, with an error at the setting: an account's `.did` and `.password`, `lexicons.authority.did`,
+`accounts.file`, `ca.file` and the mail page's address. So a group host cannot take `HOST_ADMINS` as
+`${accounts.alice.did}`. Run `up`, read the DID (`snowglobe env`, or the account's line in
+`<state>/accounts.env`), write it into the file, and run `up` again: the host is recreated with it, and a
+DID does not change while the PDS's data is kept.
+
+`snowglobe check` and `up` refuse a name that wires the server into the network, because nginx, the
+certificate, the name router, the relay or one of snowglobe's commands depend on it, and say which at
+`pds[0].env.<NAME>`:
+
+| Server | Refused, and why |
+| --- | --- |
+| A PDS | `PDS_PORT`; `PDS_HOSTNAME`, `PDS_SERVICE_DID`, `PDS_SERVICE_HANDLE_DOMAINS`, `PDS_HANDLE_DOMAINS` (its name and its handles' domain); `PDS_INVITE_REQUIRED` (set it with `invites:`); `PDS_EMAIL_SMTP_URL` (mail goes to the mail page); `PDS_LEXICON_AUTHORITY_DID` (`up` sets it); `PDS_DEV_MODE` and `PDS_DISABLE_SSRF_PROTECTION` (it runs as on the real network, on addresses that are all private); `NODE_EXTRA_CA_CERTS`, `NODE_OPTIONS`, `SG_RESOLVE_DOMAIN` (the CA, and names under the domain); `PDS_DATA_DIRECTORY`, `PDS_BLOBSTORE_DISK_LOCATION` (its volume); `PDS_DID_PLC_URL` (the globe's PLC); `PDS_CRAWLERS` (the relay crawls it); `PDS_ADMIN_PASSWORD`, `PDS_JWT_SECRET`, `PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX` (secrets `up` keeps) |
+| An `atgrp` group host | `PORT`; `PUBLIC_URL`, `SERVICE_DID`, `HANDLE_DOMAIN` (its name and its groups' handles); `CONSOLE_URL` (the console is at the host's name); `DATA_DIR`; `PLC_URL`; `HANDLE_RESOLVERS`; `EXTRA_CA_CERTS`, `PRIVATE_ADDRESSES` (the patch's settings, which let it trust the CA and reach nginx); `DID_WEB_SCHEME`, `DID_WEB_HOSTS` (did:web is read over https through nginx) |
+| An `opensocial` group host | `PDS_PORT`; `PDS_HOSTNAME`, `PDS_SERVICE_HANDLE_DOMAINS`, `HOST_PUBLIC_URL`, `HOST_LOOPBACK_URL` (its name and its groups' handles' domain); `PDS_INVITE_REQUIRED` (it makes its groups' accounts itself); `PDS_LEXICON_AUTHORITY_DID` (`up` sets it); `PDS_DEV_MODE` and `PDS_DISABLE_SSRF_PROTECTION` (it runs as on the real network, on addresses that are all private); `NODE_EXTRA_CA_CERTS`, `NODE_OPTIONS`, `SG_RESOLVE_DOMAIN` (the CA, and names under the domain); `PDS_DATA_DIRECTORY`, `PDS_BLOBSTORE_DISK_LOCATION` (its volume); `PDS_DID_PLC_URL`, `HOST_PLC_URL` (the globe's PLC); `PDS_CRAWLERS` (the relay crawls it); `PDS_ADMIN_PASSWORD`, `PDS_JWT_SECRET`, `PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX` (secrets `up` keeps) |
+
+The settings snowglobe sets that a file may change are policy: for a PDS, `PDS_BSKY_APP_VIEW_URL`,
+`PDS_BSKY_APP_VIEW_DID`, `PDS_REPORT_SERVICE_URL`, `PDS_REPORT_SERVICE_DID` (the AppView and report
+service, which resolve to nothing by default), `PDS_EMAIL_FROM_ADDRESS`, `LOG_ENABLED` and `NODE_ENV`;
+for an `atgrp` group host, `INVITE_REQUIRED` (snowglobe sets `false`), `RATE_LIMITS` (`off`) and
+`SIGNUP_PDS` (the PDS init seeds). Every other name passes to the server unread, and a server that
+does not read it ignores it, or, as group-host does for a malformed value, refuses to start and says
+which. A raised `BLOB_UPLOAD_LIMIT` on a group host wants the console's `BODY_SIZE_LIMIT` raised with
+it, and the console's is snowglobe's (50 MiB).
+
+An `atgrp` group host (0.15.0 and later) asks DNS servers for the `_lexicon` TXT record of another app's
+permission set, which an app signing in as a group names (`DNS_SERVERS`, default `1.1.1.1:53,8.8.8.8:53`).
+Those are the public servers, so on a snowglobe the question leaves the machine, and a permission set
+published only on a snowglobe is not found. The globe's own DNS (`grouphost-<name>-dns`, dnsmasq) answers A
+records only, for every name under the domain, and serves no TXT records, so there is nothing there to point
+`DNS_SERVERS` at: lexicon lookups under the globe's domain are not served (0.8.0 could not either). A file
+may still set `DNS_SERVERS`, for a resolver of its own that serves them.
 
 `up` seeds what the file asks for, every run, and a rerun changes nothing that is already there:
 
