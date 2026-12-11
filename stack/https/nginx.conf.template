@@ -13,6 +13,13 @@ map $http_upgrade $connection_upgrade {
     ''      close;
 }
 
+# For the apps (below): their upstreams keep connections open, so a request that is not an upgrade
+# sends no Connection header at all, where $connection_upgrade closes it.
+map $http_upgrade $connection_keepalive {
+    default upgrade;
+    ''      '';
+}
+
 ssl_certificate     /etc/nginx/https/leaf.crt;
 ssl_certificate_key /etc/nginx/https/leaf.key;
 ssl_protocols       TLSv1.2 TLSv1.3;
@@ -83,7 +90,9 @@ server {
 # Docker's DNS does not serve. Neither file has to exist. An app that claimed a handle
 # ending (bin/snowglobe.mjs app <name> <port> <ending>) also gets a server there for
 # *.<ending>.local.snowglobe.at, which wins over a PDS's *.local.snowglobe.at as the
-# longer wildcard.
+# longer wildcard. Each upstream keeps connections to its app open (lib/apps.mjs), so a page's burst
+# of requests does not open a connection each: through Docker Desktop's host gateway, a new
+# connection now and then hung, and the app never saw the request.
 include /etc/nginx/snowglobe/*.conf;
 
 map $host $snowglobe_app {
@@ -98,6 +107,12 @@ server {
     if ($snowglobe_app = "") {
         return 404 "No app is registered at $host (snowglobe app).\n";
     }
+    # The http block's headers but Connection, which is set here, so these replace all of them.
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_keepalive;
     location / {
         proxy_pass http://$snowglobe_app;
     }
