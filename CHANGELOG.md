@@ -2,6 +2,14 @@
 
 Changes to the default stack that existing setups will notice:
 
+## Unreleased
+
+- **nginx keeps its connections to a routed app open.** Each app's upstream (`snowglobe app`) has
+  `keepalive`, and the app's servers send no `Connection: close` (a websocket's upgrade still goes
+  through). Before, every request opened a new connection to the app, and through Docker Desktop's
+  host gateway (Windows, macOS) a new connection now and then hung, so about one request in a hundred
+  never reached the app, and a page of about 70 requests often lost one. Run `snowglobe up` to pick it up.
+
 ## v0.9.0 (2026-12-09)
 
 - **`kind: atgrp` runs group-host 0.15.0.** `up` builds its 0.15.0 release with

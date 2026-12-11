@@ -49,6 +49,24 @@ describe('the app renderers', () => {
     });
   }
 
+  it('keeps connections to each app open: an upstream with keepalive, and no Connection: close to it', () => {
+    const { globe } = rendered(GLOBES.four);
+    const { 'apps.conf': conf } = renderApps(parseApps('one 5001 ev\ntwo-b 5002\n'), globe.domain);
+    expect(conf).toMatch(/upstream snowglobe_app_one \{ server host\.docker\.internal:5001; keepalive \d+; keepalive_timeout 4s; \}/);
+    expect(conf).toMatch(/upstream snowglobe_app_two_b \{ server host\.docker\.internal:5002; keepalive \d+;/);
+    // The ending's server sets every header itself (a header set in a server replaces the http block's),
+    // and Connection from the map that passes a websocket's upgrade and clears the rest.
+    const server = conf.slice(conf.indexOf('server {'));
+    for (const h of ['Host $host', 'X-Forwarded-For $proxy_add_x_forwarded_for', 'X-Forwarded-Proto https', 'Upgrade $http_upgrade', 'Connection $connection_keepalive'])
+      expect(server).toContain(`proxy_set_header ${h};`);
+    expect(conf).not.toContain('$connection_upgrade');
+    // Both the ending's server and the template's *.app server use the map defined in the template.
+    const template = readFileSync(join(ROOT, 'stack/https/nginx.conf.template'), 'utf8');
+    expect(template).toMatch(/map \$http_upgrade \$connection_keepalive \{\s+default upgrade;\s+''\s+'';\s+\}/);
+    expect(template.indexOf('map $http_upgrade $connection_keepalive')).toBeLessThan(template.indexOf('include /etc/nginx/snowglobe/*.conf'));
+    expect(template).toMatch(/server_name \*\.app\.\$\{SG_DOMAIN\};[\s\S]*proxy_set_header Connection \$connection_keepalive;[\s\S]*proxy_pass http:\/\/\$snowglobe_app;/);
+  });
+
   it('lists every PDS on the page, with its account list, and only the services the globe runs', () => {
     const { globe, files } = rendered(GLOBES.four);
     const page = JSON.parse(renderPage(JSON.parse(files['page.json']), []));
