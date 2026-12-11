@@ -2,7 +2,7 @@
 
 Changes to the default stack that existing setups will notice:
 
-## Unreleased
+## v0.9.1 (2026-12-11)
 
 - **nginx keeps its connections to a routed app open.** Each app's upstream (`snowglobe app`) has
   `keepalive`, and the app's servers send no `Connection: close` (a websocket's upgrade still goes
