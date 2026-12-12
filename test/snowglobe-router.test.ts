@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error: a plain .mjs module, without types
-import { ROUTER_CONTAINER, ROUTER_IMAGE, ROUTER_NETWORK, claimDomain, dropRoute, globeNetwork, readRoutes, routerConcerns, routerElsewhere, routerLegacy, routerConfig, syncRouter, writeRoute } from '../lib/router.mjs';
+import { ROUTER_CONTAINER, ROUTER_IDLE_TIMEOUT, ROUTER_IMAGE, ROUTER_NETWORK, claimDomain, dropRoute, globeNetwork, readRoutes, routerConcerns, routerElsewhere, routerLegacy, routerConfig, syncRouter, writeRoute } from '../lib/router.mjs';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'snowglobe-router-'));
 const A = { globe: 'mvpa', domain: 'mvpa.local.snowglobe.at', project: 'mvpa' };
@@ -119,6 +119,15 @@ describe('the router\'s nginx.conf', () => {
     expect(conf).toMatch(/default unix:\S+;/);
     // The TLS stays the snowglobe's own: nothing here holds a certificate.
     expect(conf).not.toMatch(/ssl_certificate|proxy_ssl/);
+  });
+
+  it('lets a connection sit idle for a day, not nginx\'s default ten minutes, so a websocket through it is not cut', () => {
+    const conf: string = routerConfig([A]);
+    expect(ROUTER_IDLE_TIMEOUT).toBe('24h');
+    // In the server block that reads the name, beside proxy_pass.
+    const server = conf.slice(conf.indexOf('  server {'));
+    expect(server).toContain(`proxy_timeout ${ROUTER_IDLE_TIMEOUT};`);
+    expect(conf.match(/proxy_timeout/g)).toHaveLength(1);
   });
 
   it('names the compose project\'s nginx, not the globe\'s, when SG_PROJECT gave the project another name', () => {

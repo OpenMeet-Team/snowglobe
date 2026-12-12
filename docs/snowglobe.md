@@ -137,7 +137,11 @@ by name. Because it needs only a published port, it needs no Docker setting.
 router if it is not running; `snowglobe down` takes the route away and the router off that network
 before compose removes it, and removes the router with the last route. Snowglobe puts nothing else
 on the router's own network, `snowglobe-router`. `snowglobe ls` ends with a line saying whether
-it runs and what it routes. On Windows the router is a container in
+it runs and what it routes. A quiet connection is kept for a day end to
+end: the router's `proxy_timeout` is `24h` (nginx's own default is 10 minutes), and so are the read and send
+timeouts of each snowglobe's nginx at the websocket locations (a PDS's and the relay's `subscribeRepos`,
+Jetstream's `subscribe`), so a feed or a firehose on a quiet network stays open through a long test. Every
+other request keeps its hour, and so does an app's websocket. On Windows the router is a container in
 Docker Desktop's engine, with its published port forwarded to Windows too, so a Windows browser reaches it
 ([From a browser on your own computer](browser.md)). With `SG_ROUTER=off` there is
 none: a new snowglobe takes the first
