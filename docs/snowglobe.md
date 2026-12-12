@@ -105,22 +105,62 @@ with no dependencies but Node.
 
 ## The name router
 
-One name router serves every snowglobe on the machine: a stock nginx (the image each snowglobe's nginx
-runs) in a container named `snowglobe-router`, on the host's network at `127.0.0.1:443`. It reads the
-name each TLS connection asks for and passes the connection, still encrypted, to the snowglobe whose
-domain the name is under, on that snowglobe's own address; each snowglobe's nginx serves its own
-certificate. The longest domain wins, so a snowglobe still on the shared `local.snowglobe.at` keeps
-working beside ones under it, and a name under no snowglobe's domain is closed. It is how a hosted
-globe works too, where the cluster's gateway routes by name.
+**Where it runs.** Linux and Windows (snowglobe inside WSL 2), with Docker Engine or Docker Desktop. On
+macOS there is no router yet, and nothing in this section applies: one snowglobe takes `127.0.0.1` and is
+reached by name; for a second, add a loopback address first (`sudo ifconfig lo0 alias 127.0.0.2`,
+[Configuration](configuration.md)), then reach its names through a hosts entry or `curl --resolve`.
 
-`snowglobe up` adds the snowglobe's route and starts the router if it is not running; `snowglobe down`
-takes the route away, and the router with the last one. `snowglobe ls` ends with a line saying whether
-it runs and what it routes. It runs on Linux with Docker Engine, WSL 2 included; Docker Desktop is not
-tested. On other systems, or with `SG_ROUTER=off`, there is no router: a new snowglobe takes the first
+**What it gives you.** Several snowglobes up at once, each reached at its own names on port 443, from
+any program (a browser, `curl`, the app you are testing) with no hosts file, proxy or per-tool name
+mapping. A hosted globe is reached the same way, by name.
+
+**What it costs.** One more container, and every snowglobe's names go through it: if it fails, every
+snowglobe loses its names at once (each one's own ports, like the PLC's, still answer). It joins every
+snowglobe's Docker network, so it can reach each one's nginx; the snowglobes still cannot reach each
+other. `up` and `down` take a machine-wide lock and make a few more Docker calls. Only 443 is routed:
+the PLC, Jetstream and MailDev stay on each snowglobe's own `127.0.0.N`, which `snowglobe env` prints.
+
+**When to turn it off or put it elsewhere.** Most people never do. `SG_ROUTER=off` is for ruling the router out
+when you suspect it, or for one snowglobe with no extra container. `SG_ROUTER_ADDRESS` and
+`SG_ROUTER_PORT` are only for when something else already holds `127.0.0.1:443`.
+
+**How it works.** One name router serves every snowglobe on the machine: a stock nginx (the image each snowglobe's nginx
+runs) in an ordinary container named `snowglobe-router`, with port 443 published on `127.0.0.1`. It reads
+the name each TLS connection asks for and passes the connection, still encrypted, to the nginx of the
+snowglobe whose domain the name is under, which it reaches by container name on that snowglobe's
+Docker network; each snowglobe's nginx serves its own certificate. The longest domain wins, so a
+snowglobe still on the shared `local.snowglobe.at` keeps working beside ones under it, and a name under
+no snowglobe's domain is closed. It is how a hosted globe works too, where the cluster's gateway routes
+by name. Because it needs only a published port, it needs no Docker setting.
+
+`snowglobe up` adds the snowglobe's route, joins the router to the snowglobe's network and starts the
+router if it is not running; `snowglobe down` takes the route away and the router off that network
+before compose removes it, and removes the router with the last route. Snowglobe puts nothing else
+on the router's own network, `snowglobe-router`. `snowglobe ls` ends with a line saying whether
+it runs and what it routes. On Windows the router is a container in
+Docker Desktop's engine, with its published port forwarded to Windows too, so a Windows browser reaches it
+([From a browser on your own computer](browser.md)). With `SG_ROUTER=off` there is
+none: a new snowglobe takes the first
 free address from `127.0.0.1` as before 0.5.0, and only the one on `127.0.0.1` is reached by name
 (`SG_BIND=127.0.0.1` puts one there; `up` fails, saying so, when its snowglobe is elsewhere). A snowglobe
 on `127.0.0.1` (set with `SG_BIND`, or made before 0.5.0 and still running) holds the router's address,
 so the router does not start while it runs, and `up` says how to move it.
+
+There is one router per machine. When `127.0.0.1:443` is taken, `SG_ROUTER_ADDRESS` (a `127.x.y.z`
+address) and `SG_ROUTER_PORT` say where it goes instead. Public DNS still sends every name to
+`127.0.0.1:443`, so a name reaches a moved router only through a hosts entry (for another address, on
+port 443), a forwarded port, or `curl --resolve <name>:<port>:<address>`. A hosts entry cannot carry a port:
+with another port the URL needs it (`https://<name>:8443/`) or `curl --resolve`. `up` asks the router where it is set to be, not where the
+name resolves. They apply only when the router is made, and a router that runs is never moved: an `up`
+with a different address or port while it runs is refused and leaves it as it is. To change them, `down`
+every snowglobe (the router goes with the last one), then `up` with the new setting. Keep the same settings
+for every snowglobe command (in the environment or `.env`): a `down` that has to make a lost router again
+uses them, 127.0.0.1:443 with none.
+
+**Upgrading from 0.9.1 or earlier.** Those versions ran the router on the host's network, and `up` does
+not replace it: it refuses, naming that router, and starts nothing. (1) `snowglobe down` every
+snowglobe with the old version; its `down` removes the router with the last one. (2) Install the new
+version. (3) `snowglobe up`. `docker rm -f snowglobe-router` also clears it.
 
 ## The file and the commands
 
