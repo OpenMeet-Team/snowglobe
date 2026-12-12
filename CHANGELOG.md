@@ -28,6 +28,8 @@ Changes to the default stack that existing setups will notice:
   is still joined to its network), so a second `down` after a failed reload or removal finishes the job, and a
   `down` of any other snowglobe does not wait on the router. `snowglobe ls` shows a bad `SG_ROUTER_ADDRESS`
   as the problem and still lists.
+- **`snowglobe version`, `--version` and `-v` print `snowglobe <version>`**, and `up` prints the same
+  line first, so a log says which version made it.
 - **Upgrading from 0.9.1 or earlier.** The router of those versions runs on the host's network, and
   `up` does not replace it: it refuses, saying a name router from 0.9.1 or earlier is still running, and
   starts nothing. (1) `snowglobe down` every snowglobe with the old version, which removes its router

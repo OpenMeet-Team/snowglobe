@@ -458,6 +458,16 @@ describe('the name router', () => {
     expect(same.stderr).not.toContain('the name router is running on');
   });
 
+  it('up prints the version first, from the package\'s own package.json, even when it then refuses', () => {
+    const r = globeRoot();
+    writeFileSync(join(r, 'package.json'), '{"type": "module", "version": "1.2.3"}\n');
+    const res = sg(r, ['up'], { SG_PROJECT: 'devnet-spaces' });
+    expect(res.stderr.split('\n')[0]).toBe('snowglobe 1.2.3');
+    // The shared devnet is refused, and the refusal comes after the line.
+    expect(res.status).toBe(3);
+    expect(res.stderr.split('\n')[1]).toMatch(/snowglobe up:/);
+  });
+
   it.skipIf(!linux)('up refuses a name router from 0.9.1 or earlier (on the host network) before anything is changed, runs no other docker command against it, and down leaves it alone', () => {
     const r = globeRoot();
     mkdirSync(routes(r), { recursive: true });

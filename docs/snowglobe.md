@@ -361,6 +361,7 @@ The commands, each `snowglobe <command>`:
 | `env [--app <name>] [--secrets] [--dotenv]` | prints the settings an app is handed ([An app's settings](your-app.md#snowglobe-env-know-where-things-are)) |
 | `run [--app <name>] [--] <cmd>` | runs a command with the app's settings, trusting the snowglobe's CA ([Running a command](your-app.md#snowglobe-run-settings-and-the-ca)) |
 | `account`, `invite`, `lexicons`, `app` | make an app's own accounts, invite codes, lexicons and routes ([Tools for an app](your-app.md#tools-for-an-app)) |
+| `version \| --version \| -v` | prints `snowglobe <version>`; `up` prints the same line first, so a log says which version made it |
 
 Exit 2 means the command was called wrong, and 1 that the snowglobe refused.
 
