@@ -30,7 +30,9 @@ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto https;
 proxy_set_header Upgrade $http_upgrade;
 proxy_set_header Connection $connection_upgrade;
-# Firehose and event-stream websockets stay open.
+# An ordinary request that hangs is given up on after an hour. The websockets that are meant to sit
+# quiet (a PDS's and the relay's subscribeRepos, Jetstream's subscribe) have their own locations in
+# globe.conf (lib/render.mjs), which keep a connection for a day.
 proxy_read_timeout 1h;
 proxy_send_timeout 1h;
 # Blob uploads.

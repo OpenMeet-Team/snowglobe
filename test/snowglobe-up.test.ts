@@ -5,11 +5,11 @@
 // checked by hand on an isolated copy.
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 // @ts-expect-error: a plain .mjs module, without types
-import { accountPrefixes, bindFilesToRemove, buildingMessage, endingClash, mergeRoutes, nameFails, nameFinding, relayDials, startedAfterRelay, tryName } from '../lib/up.mjs';
+import { accountPrefixes, bindFilesToRemove, buildingMessage, endingClash, mergeRoutes, nameFails, nameFinding, relayDials, startedAfterRelay, tryName, unreachedMessage } from '../lib/up.mjs';
 
 const ROOT = join(__dirname, '..');
 const FOUR = join(ROOT, 'test/snowglobe/four.yml');
@@ -89,12 +89,24 @@ describe("what up does with the globe's own name", () => {
     expect(f(false, no('unanswered', '127.0.0.1'), '127.0.0.1')).toBe('unanswered');
   });
 
+  it('says nothing about Docker Desktop or SG_ROUTER=off when the router does not answer: it runs there, in an ordinary container', () => {
+    const base = { name: 'g', domain: 'g.local.snowglobe.at', bind: '127.0.0.2', res: no('unanswered', '127.0.0.1'), remove: ['/s/g/bind'] };
+    const said: string = unreachedMessage('router-unanswered', base);
+    expect(said).toContain('nothing at 127.0.0.1:443, where g.local.snowglobe.at resolves and the name router should answer');
+    expect(said).toContain('docker logs snowglobe-router');
+    expect(said).not.toMatch(/Docker Desktop|Docker's VM|SG_ROUTER=off|bind/);
+    // A router set elsewhere is asked there, not where the name resolves.
+    const moved: string = unreachedMessage('router-unanswered', { ...base, res: no('unanswered', '127.0.0.4'), port: 8443, moved: true });
+    expect(moved).toContain('nothing at 127.0.0.4:8443, where the name router is set to answer (SG_ROUTER_ADDRESS, SG_ROUTER_PORT)');
+    expect(moved).not.toContain('resolves');
+    expect(unreachedMessage('router-another', { ...base, res: no('another', '127.0.0.4'), port: 8443, moved: true })).toContain('is asked for at 127.0.0.4');
+  });
+
   it('removes bind files only where that puts the globe where its name reaches', () => {
     const own = '/s/mine/bind';
     const kept = ['/s/dead/bind'];
     for (const finding of ['elsewhere', 'another', 'another-snowglobe']) expect(bindFilesToRemove(finding, { own, kept })).toEqual([own, ...kept]);
-    expect(bindFilesToRemove('router-unanswered', { own, kept })).toEqual([own]);
-    for (const finding of ['unresolved', 'router-another', 'unanswered']) expect(bindFilesToRemove(finding, { own, kept })).toEqual([]);
+    for (const finding of ['unresolved', 'router-unanswered', 'router-another', 'unanswered']) expect(bindFilesToRemove(finding, { own, kept })).toEqual([]);
   });
 
   it('fails on every finding but one: another snowglobe on the address, with no router, only warns', () => {
@@ -108,7 +120,7 @@ describe("what up does with the globe's own name", () => {
 // into the state under HOME (~/.local/share/snowglobe/four), and a docker on PATH that writes what
 // it was asked to docker.log and fails, unless SHIM_EXIT says otherwise: a guard that let up
 // through then ends the run at once instead of waiting on a globe. It says the name router is
-// running once it was run (router.up), and that the project named other has an nginx up.
+// running once it was started (router.up), and that the project named other has an nginx up.
 function globeRoot() {
   // realpath: on macOS tmpdir() is under /var, a link to /private/var, which is what a command's cwd reports.
   const r = mkdtempSync(join(realpathSync(tmpdir()), 'snowglobe-up-'));
@@ -126,10 +138,14 @@ function globeRoot() {
     [
       '#!/bin/sh',
       `echo "$*" >> ${join(r, 'docker.log')}`,
+      // A command starting with SHIM_FAIL fails.
+      '[ -n "$SHIM_FAIL" ] && case "$*" in "$SHIM_FAIL"*) exit 1;; esac',
       'case "$*" in',
       `  *'ps -a --format'*) echo 'exited 0';;`,
-      `  'inspect -f '*' snowglobe-router') [ -f ${up} ] && echo 'true|' && exit 0;;`,
-      `  'run -d --name snowglobe-router'*) touch ${up};;`,
+      // Running, on the network router.mode says (else its own), joined to the networks of four and two, published where router.published says (else unsaid).
+      `  'inspect --type container -f '*' snowglobe-router') [ -f ${up} ] && echo "true||$(cat ${join(r, 'router.mode')} 2>/dev/null || echo snowglobe-router)|snowglobe-router four_snowglobe two_snowglobe |$(cat ${join(r, 'router.published')} 2>/dev/null)" && exit 0;;`,
+      `  'network ls'*) printf 'mine_snowglobe\\nfour_snowglobe\\ntwo_snowglobe\\n';;`,
+      `  'start snowglobe-router') touch ${up};;`,
       `  'rm -f snowglobe-router') rm -f ${up};;`,
       `  *'com.docker.compose.project=other'*) echo 0123abcd; exit 0;;`,
       `  *'ps -q --status running nginx') [ -n "$SHIM_NGINX_UP" ] && echo 4567ef01; exit 0;;`,
@@ -248,6 +264,17 @@ describe('snowglobe up and down', () => {
     expect(steps(first)).toEqual(['up -d --remove-orphans', 'restart nginx']);
   });
 
+  it('up refuses a SG_ROUTER_ADDRESS that is not loopback, and a SG_ROUTER_PORT that is not a port, before any docker command', () => {
+    const r = globeRoot();
+    const addr = sg(r, ['up'], { SG_PROJECT: 'mine', SG_ROUTER_ADDRESS: '0.0.0.0' });
+    expect(addr.status).toBe(1);
+    expect(addr.stderr).toContain('SG_ROUTER_ADDRESS=0.0.0.0 is not a loopback address');
+    const port = sg(r, ['up'], { SG_PROJECT: 'mine', SG_ROUTER_PORT: '99999' });
+    expect(port.status).toBe(1);
+    expect(port.stderr).toContain('SG_ROUTER_PORT=99999 is not a port');
+    expect(dockerLog(r)).toBe('');
+  });
+
   it('up refuses a SG_BIND that is not loopback before any docker command', () => {
     const r = globeRoot();
     expect(sg(r, ['up'], { SG_PROJECT: 'mine', SG_BIND: '0.0.0.0' }).status).toBe(1);
@@ -258,19 +285,27 @@ describe('snowglobe up and down', () => {
 describe('the name router', () => {
   const routes = (r: string, f = '') => join(r, '.local/share/snowglobe/.router/routes', f);
 
-  it.skipIf(!linux)('up routes the globe\'s domain to its address, and starts the router after pass 1', () => {
+  it.skipIf(!linux)('up routes the globe\'s domain to its nginx, joins its network, and starts the router after pass 1', () => {
     const r = globeRoot();
     // nginx never answers at 127.77.0.9, so up stops at the wait after the router step.
     sg(r, ['up'], { SG_PROJECT: 'mine', SHIM_EXIT: '0', SG_NGINX_WAIT: '1' });
     // Keyed by the compose project, which is what is unique on a machine.
-    expect(readFileSync(routes(r, 'mine'), 'utf8')).toBe('four.test 127.77.0.9 four\n');
+    expect(readFileSync(routes(r, 'mine'), 'utf8')).toBe('four.test four\n');
     const conf = readFileSync(join(r, '.local/share/snowglobe/.router/nginx.conf'), 'utf8');
-    expect(conf).toContain('.four.test 127.77.0.9:443;');
+    expect(conf).toContain('.four.test mine-nginx-1:443;');
     const log = dockerLog(r).split('\n');
-    const run = log.findIndex((l) => l.startsWith('run -d --name snowglobe-router'));
-    expect(run).toBeGreaterThan(log.findIndex((l) => l.endsWith('up -d --remove-orphans')));
-    expect(log[run]).toContain('--network host');
-    expect(log[run]).toContain(`${join(r, '.local/share/snowglobe/.router')}:/etc/snowglobe-router:ro`);
+    const create = log.findIndex((l) => l.startsWith('create --name snowglobe-router'));
+    const joined = log.indexOf('network connect mine_snowglobe snowglobe-router');
+    const start = log.indexOf('start snowglobe-router');
+    expect(create).toBeGreaterThan(log.findIndex((l) => l.endsWith('up -d --remove-orphans')));
+    expect(start).toBeGreaterThan(create);
+    // Joined once it runs: a network it started on cannot be left on Docker Desktop (lib/router.mjs).
+    expect(joined).toBeGreaterThan(start);
+    // An ordinary container: a published port, on a network of its own.
+    expect(log[create]).toContain('-p 127.0.0.1:443:443');
+    expect(log[create]).toContain('--network snowglobe-router');
+    expect(log[create]).not.toContain('--network host');
+    expect(log[create]).toContain(`${join(r, '.local/share/snowglobe/.router')}:/etc/snowglobe-router:ro`);
   });
 
   it.skipIf(!linux)('up refuses a domain another running snowglobe is routed at, before any compose command', () => {
@@ -290,7 +325,7 @@ describe('the name router', () => {
     expect(existsSync(routes(r, 'gone'))).toBe(false);
     const conf = readFileSync(join(r, '.local/share/snowglobe/.router/nginx.conf'), 'utf8');
     expect(conf.match(/^\s+\.four\.test /gm)).toEqual([expect.stringContaining('.four.test')]);
-    expect(conf).toContain('.four.test 127.77.0.9:443;');
+    expect(conf).toContain('.four.test mine-nginx-1:443;');
   });
 
   it.skipIf(!linux)('leaves the router alone for a globe on its own address, and says why', () => {
@@ -301,28 +336,229 @@ describe('the name router', () => {
     expect(dockerLog(r)).not.toContain('snowglobe-router');
   });
 
-  it.skipIf(!linux)('down stops routing to the globe, and removes the router with the last route', () => {
+  it.skipIf(!linux)('down stops routing to the globe and leaves its network before compose takes it down, and removes the router with the last route', () => {
     const r = globeRoot();
     mkdirSync(routes(r), { recursive: true });
-    writeFileSync(routes(r, 'four'), 'four.test 127.77.0.9 four\n');
-    writeFileSync(routes(r, 'two'), 'two.local.snowglobe.at 127.0.0.3 two\n');
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
+    writeFileSync(routes(r, 'two'), 'two.local.snowglobe.at two\n');
     writeFileSync(join(r, 'router.up'), '');
     expect(sg(r, ['down'], { SHIM_EXIT: '0' }).status).toBe(0);
     expect(existsSync(routes(r, 'four'))).toBe(false);
-    expect(dockerLog(r)).toContain('exec snowglobe-router nginx -s reload');
+    let log = dockerLog(r).split('\n');
+    const composeDown = () => log.findIndex((l) => l.startsWith('compose -p four ') && l.includes(' down '));
+    expect(log).toContain('exec snowglobe-router nginx -s reload -c /etc/snowglobe-router/nginx.conf');
+    // Compose cannot remove a network the router is still joined to.
+    expect(log.indexOf('network disconnect four_snowglobe snowglobe-router')).toBeGreaterThan(-1);
+    expect(log.indexOf('network disconnect four_snowglobe snowglobe-router')).toBeLessThan(composeDown());
+    expect(log).not.toContain('network disconnect two_snowglobe snowglobe-router');
     expect(readFileSync(join(r, '.local/share/snowglobe/.router/nginx.conf'), 'utf8')).not.toContain('four.test');
-    // The last one.
-    writeFileSync(routes(r, 'four'), 'four.test 127.77.0.9 four\n');
+    // The last one: the router and its network go, before compose.
+    writeFileSync(join(r, 'docker.log'), '');
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
     unlinkSync(routes(r, 'two'));
     expect(sg(r, ['down'], { SHIM_EXIT: '0' }).status).toBe(0);
-    expect(dockerLog(r)).toContain('rm -f snowglobe-router');
+    log = dockerLog(r).split('\n');
+    expect(log.indexOf('rm -f snowglobe-router')).toBeGreaterThan(-1);
+    expect(log.indexOf('network rm snowglobe-router')).toBeGreaterThan(log.indexOf('rm -f snowglobe-router'));
+    expect(log.indexOf('network rm snowglobe-router')).toBeLessThan(composeDown());
     expect(existsSync(join(r, 'router.up'))).toBe(false);
+  });
+
+  it.skipIf(!linux)('a down whose reload failed, after compose removed the network, can be run again: the second reloads the routes that are on disk', () => {
+    const r = globeRoot();
+    const rd = join(r, '.local/share/snowglobe/.router');
+    mkdirSync(routes(r), { recursive: true });
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
+    writeFileSync(routes(r, 'two'), 'two.local.snowglobe.at two\n');
+    // A docker that keeps what the router is joined to, which networks exist, and the config the
+    // router last loaded: a reload copies the config on disk, or fails while reload-fails is there.
+    const st = join(r, 'st');
+    mkdirSync(st);
+    writeFileSync(join(st, 'joined'), 'four_snowglobe\ntwo_snowglobe\n');
+    writeFileSync(join(st, 'nets'), 'four_snowglobe\ntwo_snowglobe\n');
+    // What the router loaded when both were routed, which up left on disk too.
+    writeFileSync(join(st, 'loaded.conf'), '.four.test four-nginx-1:443;\n.two.local.snowglobe.at two-nginx-1:443;\n');
+    writeFileSync(join(rd, 'nginx.conf'), '    .four.test four-nginx-1:443;  # four\n    .two.local.snowglobe.at two-nginx-1:443;  # two\n');
+    writeFileSync(join(st, 'reload-fails'), '');
+    writeFileSync(
+      join(r, 'shim/docker'),
+      [
+        '#!/bin/sh',
+        `echo "$*" >> ${join(r, 'docker.log')}`,
+        `S=${st}`,
+        'case "$*" in',
+        `  'inspect --type container -f '*) echo "true||snowglobe-router|snowglobe-router $(tr '\\n' ' ' < $S/joined)|";;`,
+        `  'network ls'*) cat $S/nets;;`,
+        `  'network disconnect '*) grep -v "^$3\\$" $S/joined > $S/j2; mv $S/j2 $S/joined;;`,
+        `  'network connect '*) echo "$3" >> $S/joined;;`,
+        `  'exec snowglobe-router nginx -s reload'*) [ -f $S/reload-fails ] && exit 1; cp ${rd}/nginx.conf $S/loaded.conf;;`,
+        `  compose*' down'*) grep -v '^four_snowglobe$' $S/nets > $S/n2; mv $S/n2 $S/nets;;`,
+        'esac',
+        'exit 0',
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    const first = sg(r, ['down'], { SHIM_EXIT: '0' });
+    // The route and the join are gone and so is the network, but the router still has four's name loaded.
+    expect(first.status).not.toBe(0);
+    expect(existsSync(routes(r, 'four'))).toBe(false);
+    expect(readFileSync(join(st, 'joined'), 'utf8')).toBe('two_snowglobe\n');
+    expect(readFileSync(join(st, 'nets'), 'utf8')).toBe('two_snowglobe\n');
+    expect(readFileSync(join(st, 'loaded.conf'), 'utf8')).toContain('.four.test');
+    // The config on disk stays the one the router runs by, so the second down finds four named in it.
+    expect(readFileSync(join(rd, 'nginx.conf'), 'utf8')).toContain('four-nginx-1:443');
+    // Run again, with the reload working: no route and no join are left, and the router is brought in line by that name.
+    unlinkSync(join(st, 'reload-fails'));
+    const second = sg(r, ['down'], { SHIM_EXIT: '0' });
+    expect(second.status, second.stderr).toBe(0);
+    const loaded = readFileSync(join(st, 'loaded.conf'), 'utf8');
+    expect(loaded).not.toContain('four.test');
+    expect(loaded).toContain('.two.local.snowglobe.at two-nginx-1:443;');
+    expect(readFileSync(join(st, 'joined'), 'utf8')).toBe('two_snowglobe\n');
+  });
+
+  it.skipIf(!linux)('down of a snowglobe the router never knew takes no lock and asks Docker nothing about the router', () => {
+    const r = globeRoot();
+    const rd = join(r, '.local/share/snowglobe/.router');
+    // A router that routes another snowglobe (two), with its lock held by another command: a down
+    // that waited on it would fail after 30 s.
+    mkdirSync(routes(r), { recursive: true });
+    writeFileSync(routes(r, 'two'), 'two.local.snowglobe.at two\n');
+    writeFileSync(join(rd, 'nginx.conf'), '    .two.local.snowglobe.at two-nginx-1:443;  # two\n');
+    mkdirSync(join(rd, '.lock'));
+    writeFileSync(join(r, 'router.up'), '');
+    const res = sg(r, ['down'], { SHIM_EXIT: '0' });
+    expect(res.status, res.stderr).toBe(0);
+    const log = dockerLog(r).split('\n');
+    // Compose took the snowglobe down; nothing was asked of the router, and nothing changed there.
+    expect(log.some((l) => / down\b/.test(l) && l.startsWith('compose'))).toBe(true);
+    expect(log.filter((l) => l.includes('snowglobe-router'))).toEqual([]);
+    expect(readFileSync(join(rd, 'nginx.conf'), 'utf8')).toContain('two-nginx-1:443');
+    expect(existsSync(routes(r, 'two'))).toBe(true);
+    // It did not take the lock either: another command's is still there.
+    expect(existsSync(join(rd, '.lock'))).toBe(true);
+  });
+
+  it.skipIf(!linux)('up refuses a different SG_ROUTER_ADDRESS while a router runs, before the render or any compose command, and leaves the router', () => {
+    const r = globeRoot();
+    mkdirSync(routes(r), { recursive: true });
+    // The shim's router runs (router.up) and is published on 127.0.0.1:443.
+    writeFileSync(join(r, 'router.up'), '');
+    writeFileSync(join(r, 'router.published'), '127.0.0.1:443');
+    const res = sg(r, ['up'], { SG_PROJECT: 'mine', SHIM_EXIT: '0', SG_ROUTER_ADDRESS: '127.0.0.4' });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('the name router is running on 127.0.0.1:443, and SG_ROUTER_ADDRESS and SG_ROUTER_PORT ask for 127.0.0.4:443');
+    expect(res.stderr).toContain('take every snowglobe down');
+    const log = dockerLog(r);
+    expect(log).not.toMatch(/compose|rm -f|create --name|network (connect|disconnect)/);
+    expect(existsSync(join(r, 'router.up'))).toBe(true);
+    // The same place is no refusal.
+    const same = sg(r, ['up'], { SG_PROJECT: 'mine', SHIM_EXIT: '0', SG_NGINX_WAIT: '1', SG_ROUTER_ADDRESS: '127.0.0.1' });
+    expect(same.stderr).not.toContain('the name router is running on');
+  });
+
+  it('up prints the version first, from the package\'s own package.json, even when it then refuses', () => {
+    const r = globeRoot();
+    writeFileSync(join(r, 'package.json'), '{"type": "module", "version": "1.2.3"}\n');
+    const res = sg(r, ['up'], { SG_PROJECT: 'devnet-spaces' });
+    expect(res.stderr.split('\n')[0]).toBe('snowglobe 1.2.3');
+    // The shared devnet is refused, and the refusal comes after the line.
+    expect(res.status).toBe(3);
+    expect(res.stderr.split('\n')[1]).toMatch(/snowglobe up:/);
+  });
+
+  it.skipIf(!linux)('up refuses a name router from 0.9.1 or earlier (on the host network) before anything is changed, runs no other docker command against it, and down leaves it alone', () => {
+    const r = globeRoot();
+    mkdirSync(routes(r), { recursive: true });
+    writeFileSync(join(r, 'router.up'), '');
+    writeFileSync(join(r, 'router.mode'), 'host');
+    const res = sg(r, ['up'], { SG_PROJECT: 'mine', SHIM_EXIT: '0' });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('A name router from snowglobe 0.9.1 or earlier is still running. Take every snowglobe down with that version first, or run `docker rm -f snowglobe-router`, then run up again.');
+    // Only its state was read: nothing made, joined, removed or reloaded, no compose, no route, no state claimed.
+    const log = dockerLog(r).trim().split('\n');
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatch(/^inspect --type container .* snowglobe-router$/);
+    expect(readdirSync(routes(r))).toEqual([]);
+    expect(existsSync(join(r, 'router.up'))).toBe(true);
+    // down of a routed snowglobe, with another still routed, leaves the old router as it is.
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
+    writeFileSync(routes(r, 'two'), 'two.local.snowglobe.at two\n');
+    const down = sg(r, ['down'], { SHIM_EXIT: '0' });
+    expect(down.status, down.stderr).toBe(0);
+    expect(dockerLog(r)).not.toMatch(/rm -f snowglobe-router|network (connect|disconnect)|exec snowglobe-router|stop snowglobe-router/);
+    expect(existsSync(join(r, 'router.up'))).toBe(true);
+  });
+
+  it.skipIf(!linux)('ls shows a bad SG_ROUTER_ADDRESS as the problem even when the router is running and its binding is known', () => {
+    const r = globeRoot();
+    mkdirSync(routes(r), { recursive: true });
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
+    writeFileSync(join(r, 'router.up'), '');
+    writeFileSync(join(r, 'router.published'), '127.0.0.4:443');
+    const res = sg(r, ['ls'], { SG_ROUTER_PORT: 'abc' });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toContain('Name router on 127.0.0.4:443: running (SG_ROUTER_PORT=abc is not a port');
+  });
+
+  it.skipIf(!linux)('ls shows a bad SG_ROUTER_ADDRESS as the problem and still lists', () => {
+    const r = globeRoot();
+    mkdirSync(routes(r), { recursive: true });
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
+    const res = sg(r, ['ls'], { SG_ROUTER_ADDRESS: '10.0.0.1' });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toContain('four');
+    expect(res.stdout).toContain('SG_ROUTER_ADDRESS=10.0.0.1 is not a loopback address');
+  });
+
+  it.skipIf(!linux)('down takes the globe down when the router cannot leave its network, then fails', () => {
+    const r = globeRoot();
+    mkdirSync(routes(r), { recursive: true });
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
+    writeFileSync(routes(r, 'two'), 'two.local.snowglobe.at two\n');
+    writeFileSync(join(r, 'router.up'), '');
+    const res = sg(r, ['down'], { SHIM_EXIT: '0', SHIM_FAIL: 'network disconnect' });
+    expect(res.status).not.toBe(0);
+    expect(dockerLog(r)).toMatch(/^compose -p four .* down --remove-orphans$/m);
+  });
+
+  it.skipIf(!linux)('down says the globe is no longer routed when compose fails after the route went', () => {
+    const r = globeRoot();
+    mkdirSync(routes(r), { recursive: true });
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
+    writeFileSync(routes(r, 'two'), 'two.local.snowglobe.at two\n');
+    writeFileSync(join(r, 'router.up'), '');
+    const res = sg(r, ['down'], { SHIM_EXIT: '0', SHIM_FAIL: 'compose' });
+    expect(res.status).not.toBe(0);
+    expect(existsSync(routes(r, 'four'))).toBe(false);
+    expect(res.stderr).toContain('the name router no longer routes to it');
+  });
+
+  it.skipIf(!linux)('down reports the router failing as well when compose cannot run at all', () => {
+    const r = globeRoot();
+    mkdirSync(routes(r), { recursive: true });
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
+    writeFileSync(routes(r, 'two'), 'two.local.snowglobe.at two\n');
+    // No docker on PATH: the router and compose both fail to start it.
+    const res = sg(r, ['down'], {}, mkdtempSync(join(tmpdir(), 'snowglobe-no-docker-')));
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toContain('The name router failed too');
+  });
+
+  it('ls says where the router is set to be, when it is not up to say', () => {
+    const r = globeRoot();
+    mkdirSync(routes(r), { recursive: true });
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
+    const res = sg(r, ['ls'], { SG_ROUTER_ADDRESS: '127.0.0.4', SG_ROUTER_PORT: '8443' });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toContain('Name router on 127.0.0.4:8443: not running');
   });
 
   it('ls names the router and what it routes, and lists no snowglobe for its folder', () => {
     const r = globeRoot();
     mkdirSync(routes(r), { recursive: true });
-    writeFileSync(routes(r, 'four'), 'four.test 127.77.0.9 four\n');
+    writeFileSync(routes(r, 'four'), 'four.test four\n');
     const res = sg(r, ['ls']);
     expect(res.status, res.stderr).toBe(0);
     expect(res.stdout).toContain('Name router on 127.0.0.1:443: not running, routing four.test to four');

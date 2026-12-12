@@ -2,6 +2,45 @@
 
 Changes to the default stack that existing setups will notice:
 
+## Unreleased
+
+- **The name router is an ordinary container, so it can be reached on Docker Desktop.** It ran on the
+  host's network, which on Docker Desktop is Docker's own VM, so `up` said it had started while
+  nothing on the computer could reach it. It now publishes port 443 on `127.0.0.1`, on a network of
+  its own (`snowglobe-router`), and joins the network of each snowglobe it routes, where it reaches
+  that snowglobe's nginx by container name. It needs no Docker setting. `down` takes the router off a snowglobe's network before compose
+  removes it. Each snowglobe still publishes its own ports on its own `127.0.0.N`, as before.
+  On Windows (snowglobe in WSL 2, Docker Desktop's engine) the router now starts and routes by name, so
+  several snowglobes run side by side and each is reached at its own name; `up` no longer tells a
+  Docker Desktop user to set `SG_ROUTER=off`. Not on macOS yet. A snowglobe that was reached on
+  `127.0.0.1` itself (made before 0.5.0, or with `SG_BIND=127.0.0.1`) holds the router's address: `snowglobe down` it
+  (without `-v`; data and certificates stay) and `up` it again, and it takes its own `127.0.0.N`, which is
+  where its own tools (PLC, MailDev, Jetstream's port) are then published.
+- **A quiet websocket is kept for a day, not an hour.** Each snowglobe's nginx closed one that was quiet
+  for an hour, which could end a long test. At the websocket locations only (a PDS's and the relay's
+  `subscribeRepos`, Jetstream's `subscribe`, and the page's own feed) the read and send timeouts are `24h`
+  now; every other request, and an app's websocket, keeps its hour. The name router's `proxy_timeout`
+  is `24h` too (nginx's default of 10 minutes would have cut a quiet one). Run `snowglobe up` to pick it up.
+- **`SG_ROUTER_ADDRESS` and `SG_ROUTER_PORT` say where the router is made when `127.0.0.1:443` is
+  taken.** There is one router per machine. They apply only when it is made: `up` with a different
+  setting while the router runs is refused, and the router is left (take every snowglobe down, then `up`
+  again). `up` never gives a new snowglobe the router's address (`SG_BIND` still can: `up` says so, and
+  the router does not start while that snowglobe runs). `up` asks the router where it is set to be, since
+  public DNS sends every name to `127.0.0.1`. `down` makes a lost router again where the settings say.
+- **A failed `down` can be run again.** The router leaves the snowglobe's network before anything else,
+  and keeps the config it still runs by on disk until it has loaded a new one. A `down` touches the router
+  only for a snowglobe it has to do with (it has a route, the router's config names it, or the router
+  is still joined to its network), so a second `down` after a failed reload or removal finishes the job, and a
+  `down` of any other snowglobe does not wait on the router. `snowglobe ls` shows a bad `SG_ROUTER_ADDRESS`
+  as the problem and still lists.
+- **`snowglobe version`, `--version` and `-v` print `snowglobe <version>`**, and `up` prints the same
+  line first, so a log says which version made it.
+- **Upgrading from 0.9.1 or earlier.** The router of those versions runs on the host's network, and
+  `up` does not replace it: it refuses, saying a name router from 0.9.1 or earlier is still running, and
+  starts nothing. (1) `snowglobe down` every snowglobe with the old version, which removes its router
+  with the last one; (2) install the new one; (3) `snowglobe up`. Or `docker rm -f snowglobe-router`.
+  `down` leaves such a router alone while another snowglobe is routed.
+
 ## v0.9.1 (2026-12-11)
 
 - **nginx keeps its connections to a routed app open.** Each app's upstream (`snowglobe app`) has
