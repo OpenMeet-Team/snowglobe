@@ -14,6 +14,7 @@
 //   up        brings the globe up, as the compose project named for its file (or <name>, -f <file>)
 //   down      stops it (the same ways)
 //   run       runs a command with the app's settings and the snowglobe's CA
+//   version   prints the version (also --version, -v)
 //
 // A snowglobe is the snowglobe.yml in the folder you are in or the nearest one above (else
 // SG_FILE, else the default). Its state is kept per user, not in a checkout: ~/.local/share/
@@ -43,9 +44,12 @@ const COMMANDS = {
   up: () => import('../lib/commands/up.mjs'),
   down: () => import('../lib/commands/down.mjs'),
   run: () => import('../lib/commands/run.mjs'),
+  version: () => import('../lib/commands/version.mjs'),
 };
 
-const [name, ...args] = process.argv.slice(2);
+const [first, ...args] = process.argv.slice(2);
+// --version and -v are the version command (a command's own -v, down's, is read after its name).
+const name = first === '--version' || first === '-v' ? 'version' : first;
 const helped = ['--help', '-h', 'help'].includes(name ?? '');
 const mod = !helped && Object.hasOwn(COMMANDS, name ?? '') ? await COMMANDS[name]() : null;
 // A command that takes any words reads them itself.

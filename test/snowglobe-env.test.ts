@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error: a plain .mjs module, without types
-import { adoptOldNames, chooseBind, envCompose, envGet, envPut, keptBy, makePrivate, resolveBind, resolveDomain } from '../lib/env.mjs';
+import { adoptOldNames, chooseBind, envCompose, envGet, envPut, keptBy, makePrivate, resolveBind, resolveDomain, routerAddress, routerPort, routerRuns } from '../lib/env.mjs';
 
 // A snowglobe's state folder is not in the checkout.
 const state = (r: string) => join(r, 'state', 'g');
@@ -135,6 +135,33 @@ describe('resolveBind', () => {
   });
 });
 
+describe('where the name router is', () => {
+  it('is on 127.0.0.1:443 unless SG_ROUTER_ADDRESS or SG_ROUTER_PORT say otherwise, in the environment or .env', () => {
+    expect([routerAddress({ root: root(), env: {} }), routerPort({ root: root(), env: {} })]).toEqual(['127.0.0.1', 443]);
+    const r = root('SG_ROUTER_ADDRESS=127.0.0.4\nSG_ROUTER_PORT=8443\n');
+    expect([routerAddress({ root: r, env: {} }), routerPort({ root: r, env: {} })]).toEqual(['127.0.0.4', 8443]);
+    // The environment wins over .env, and either one alone moves it.
+    expect(routerAddress({ root: r, env: { SG_ROUTER_ADDRESS: '127.0.0.9' } })).toBe('127.0.0.9');
+  });
+
+  it('refuses an address that is not 127.x.y.z and a port that is not one', () => {
+    for (const a of ['0.0.0.0', '192.168.1.2', '127.0.0', '127.0.0.256', 'localhost'])
+      expect(() => routerAddress({ root: root(), env: { SG_ROUTER_ADDRESS: a } }), a).toThrow(/SG_ROUTER_ADDRESS=.* is not a loopback/);
+    for (const p of ['0', '65536', '44x', '-1', '4 43'])
+      expect(() => routerPort({ root: root(), env: { SG_ROUTER_PORT: p } }), p).toThrow(/SG_ROUTER_PORT=.* is not a port/);
+  });
+
+  it('runs on Linux, WSL 2 with Docker Desktop included (it is Linux to node), unless off; not on macOS or Windows', () => {
+    const run = (platform: string, env = {}) => routerRuns({ root: root(), env, platform });
+    expect(run('linux')).toBe(true);
+    expect(run('linux', { SG_ROUTER: 'off' })).toBe(false);
+    expect(run('darwin')).toBe(false);
+    expect(run('win32')).toBe(false);
+    // From .env as well.
+    expect(routerRuns({ root: root('SG_ROUTER=off\n'), env: {}, platform: 'linux' })).toBe(false);
+  });
+});
+
 describe('env files with logins', () => {
   it('envPut replaces the matching lines and keeps the file at mode 600', () => {
     const f = join(root(), 'accounts.env');
@@ -188,6 +215,19 @@ describe('chooseBind', () => {
     expect(await chooseBind(mine(t, 'mac', { platform: 'darwin' }))).toBe('127.0.0.1');
     const off = top();
     expect(await chooseBind(mine(off, 'off', { env: { SG_ROUTER: 'off' } }))).toBe('127.0.0.1');
+  });
+
+  it('takes no address for a snowglobe that is the router\'s, wherever SG_ROUTER_ADDRESS puts it', async () => {
+    const t = top();
+    // Router on 127.0.0.2: the first snowglobe passes it over.
+    expect(await chooseBind(mine(t, 'one', { env: { SG_ROUTER_ADDRESS: '127.0.0.2' } }))).toBe('127.0.0.3');
+    // One that kept the router's address, down, moves off it; with the router at the usual place it would not.
+    const two = mine(t, 'two', { env: { SG_ROUTER_ADDRESS: '127.0.0.5' } });
+    writeFileSync(join(two.state, 'bind'), '127.0.0.5\n');
+    expect(await chooseBind(two)).toBe('127.0.0.2');
+    const three = mine(t, 'three');
+    writeFileSync(join(three.state, 'bind'), '127.0.0.5\n');
+    expect(await chooseBind(three)).toBe('127.0.0.5');
   });
 
   it('moves a snowglobe that kept 127.0.0.1 off the router\'s address when it is down, and leaves a running one there', async () => {

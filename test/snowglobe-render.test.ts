@@ -17,6 +17,8 @@ import { checkGlobe, loadGlobe, withGroupHostSources } from '../lib/config.mjs';
 import { GROUP_HOST_REPO_LIMIT, contextHash, loadBase, renderGlobe } from '../lib/render.mjs';
 // @ts-expect-error: a plain .mjs module, without types
 import { SECRETS } from '../lib/env.mjs';
+// @ts-expect-error: a plain .mjs module, without types
+import { ROUTER_IDLE_TIMEOUT } from '../lib/router.mjs';
 
 // compose refuses to read the file without the secrets up makes.
 const SECRET_ENV = Object.fromEntries(Object.keys(SECRETS).map((n) => [n, 'x']));
@@ -80,6 +82,33 @@ describe('snowglobe render', () => {
     expect(page).toContain('alias /etc/nginx/snowglobe/snowglobe.json;');
     expect(page).not.toContain('/etc/nginx/devnet');
     expect(readFileSync(join(ROOT, 'stack/https/nginx.conf.template'), 'utf8')).toContain('include /etc/nginx/snowglobe/*.conf;');
+  });
+
+  it('keeps a quiet websocket for a day through each globe\'s nginx, as long as the name router does, and every other request at an hour', () => {
+    const tpl = readFileSync(join(ROOT, 'stack/https/nginx.conf.template'), 'utf8');
+    // The http block's timeouts, which every location without its own inherits: an hour, as before.
+    expect(tpl).toMatch(/^proxy_read_timeout 1h;$/m);
+    expect(tpl).toMatch(/^proxy_send_timeout 1h;$/m);
+    expect(tpl).not.toMatch(/timeout 24h/);
+    // A day only at the streams' own locations in the rendered nginx config.
+    const { files } = render(FOUR);
+    const conf = files['nginx/globe.conf'];
+    const locations = [...conf.matchAll(/location (\S+(?: \S+)?) \{\n((?:\s+[^\n]*\n)*?)\s+\}/g)].map((m) => ({ match: m[1], day: /proxy_read_timeout 24h;/.test(m[2]) && /proxy_send_timeout 24h;/.test(m[2]), other: /timeout/.test(m[2].replace(/proxy_(read|send)_timeout 24h;/g, '')) }));
+    const day = locations.filter((l) => l.day).map((l) => l.match);
+    // Every PDS (four), the relay, and Jetstream: their exact stream path, nothing else.
+    expect(day.filter((m) => m === '= /xrpc/com.atproto.sync.subscribeRepos')).toHaveLength(5);
+    expect(day.filter((m) => m === '= /subscribe')).toHaveLength(1);
+    expect(day).toHaveLength(6);
+    expect(locations.filter((l) => l.other)).toEqual([]);
+    // The location for everything else, in the same servers, has no timeout of its own.
+    expect(locations.filter((l) => l.match === '/' && l.day)).toEqual([]);
+    const page = readFileSync(join(ROOT, 'stack/page/snowglobe.conf'), 'utf8');
+    expect(page).toMatch(/^proxy_read_timeout 5s;$/m);
+    expect(page).toMatch(/location = \/subscribe \{\n\s+proxy_read_timeout 24h;/);
+    // The same day as the name router's idle timeout.
+    expect(ROUTER_IDLE_TIMEOUT).toBe('24h');
+    // No other location or app route sets a shorter read timeout on a stream.
+    expect(readFileSync(join(ROOT, 'lib/apps.mjs'), 'utf8')).not.toMatch(/proxy_(read|send)_timeout/);
   });
 
   it('runs one service per PDS, each on the plain network under its own name', () => {

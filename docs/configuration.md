@@ -1,6 +1,6 @@
 # Configuration
 
-Set these in the environment. `SG_DOMAIN`, `SG_BIND`, `SG_ROUTER` and the ports can also go in a `.env` file in
+Set these in the environment. `SG_DOMAIN`, `SG_BIND`, `SG_ROUTER`, `SG_ROUTER_ADDRESS`, `SG_ROUTER_PORT` and the ports can also go in a `.env` file in
 the snowglobe checkout. Every setting has a default.
 
 ## Snowglobe settings
@@ -12,7 +12,8 @@ the snowglobe checkout. Every setting has a default.
 | `XDG_DATA_HOME` | unset | Where snowglobes keep their state, in `snowglobe/` under it. Without it, `~/.local/share/snowglobe` (`%LOCALAPPDATA%\snowglobe` on Windows) |
 | `SG_DOMAIN` | `<globe>.local.snowglobe.at` | The domain every name in the snowglobe sits under, in place of the file's `domain` ([The snowglobe](snowglobe.md)) |
 | `SG_BIND` | chosen by `up` | The loopback address nginx (443) and every port below are published on. `up` picks one for each snowglobe the first time (the first `127.0.0.N` from `127.0.0.2` that no other snowglobe has kept, running or not, and nothing answers on; from `127.0.0.1` where the name router does not run) and keeps it in the `bind` file in the snowglobe's state folder; set `SG_BIND` to choose it yourself. A snowglobe on `127.0.0.1` holds the name router's address, so the router does not start while it runs |
-| `SG_ROUTER` | on, on Linux | `off` turns the name router off: `up` neither starts it nor routes to the snowglobe, and only a snowglobe on `127.0.0.1` is reached by name, as before 0.5.0. A snowglobe that kept another address keeps it; `SG_BIND=127.0.0.1` puts one there. It does not run on other systems yet ([From a browser on your own computer](browser.md)) |
+| `SG_ROUTER` | on, on Linux (WSL 2 included) | Rarely needed: to rule the router out when you suspect it, or to run one snowglobe with no extra container. `off` turns the name router off: `up` neither starts it nor routes to the snowglobe, and only a snowglobe on `127.0.0.1` is reached by name, as before 0.5.0. A snowglobe that kept another address keeps it; `SG_BIND=127.0.0.1` puts one there. It does not run on macOS yet ([From a browser on your own computer](browser.md)) |
+| `SG_ROUTER_ADDRESS` / `SG_ROUTER_PORT` | `127.0.0.1` / `443` | Only when something else already holds `127.0.0.1:443`. Where the name router is published (a `127.x.y.z` address, a port). Public DNS sends every name to `127.0.0.1:443`, so names reach a moved router only through a hosts entry (another address, port 443), the port in the URL (another port), or `curl --resolve`. `up` asks the router at this address, and no snowglobe is given it as its own. They apply only when the router is made: with a router running elsewhere, `up` is refused (take every snowglobe down, then `up` again with the new setting). There is one router per machine: keep the same settings for every snowglobe command ([The name router](snowglobe.md#the-name-router)) |
 | `SG_PLC_PORT` | `2582` | The PLC, on the snowglobe's address |
 | `SG_JETSTREAM_PORT` / `SG_JETSTREAM_METRICS_PORT` | `6008` / `6009` | Jetstream and its metrics, on the snowglobe's address |
 | `SG_MAILDEV_WEB_PORT` / `SG_MAILDEV_SMTP_PORT` | `1081` / `1026` | MailDev, on the snowglobe's address |
