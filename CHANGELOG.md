@@ -2,7 +2,7 @@
 
 Changes to the default stack that existing setups will notice:
 
-## Unreleased
+## v0.10.0 (2026-12-14)
 
 - **The name router is an ordinary container, so it can be reached on Docker Desktop.** It ran on the
   host's network, which on Docker Desktop is Docker's own VM, so `up` said it had started while
