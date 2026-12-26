@@ -13,7 +13,7 @@
 
 ARG INDIGO_COMMIT=b2619d864df00a66455bd9f5f0c83c1ac13ad73d
 
-FROM golang:1.26-alpine3.22 AS build
+FROM --platform=linux/amd64 golang:1.26-alpine3.22 AS build
 ARG INDIGO_COMMIT
 RUN apk add --no-cache build-base git
 WORKDIR /src
@@ -26,5 +26,5 @@ RUN git apply /tmp/allow-private-hosts.patch
 ENV GOEXPERIMENT=loopvar
 RUN go build -tags timetzdata -o /relay ./cmd/relay
 
-FROM ghcr.io/bluesky-social/indigo:relay-${INDIGO_COMMIT}
+FROM --platform=linux/amd64 ghcr.io/bluesky-social/indigo:relay-${INDIGO_COMMIT}
 COPY --from=build /relay /relay
