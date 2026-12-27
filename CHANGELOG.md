@@ -2,6 +2,15 @@
 
 Changes to the default stack that existing setups will notice:
 
+## v0.10.1 (2026-12-27)
+
+- **`up` builds the relay on an Apple Silicon Mac.** The upstream relay image is published for amd64
+  alone, so on an arm64 machine the build stopped with `no match for platform in manifest`
+  ([#64](https://github.com/OpenMeet-Team/snowglobe/issues/64)). Both stages of `stack/relay/Dockerfile` are now held to
+  `linux/amd64`, as the group host's already were, and the relay is built and run under emulation
+  there; the first `up` compiles it, which is slower than on amd64. Nothing changes on an amd64
+  machine. Thanks to @clxxiii ([#65](https://github.com/OpenMeet-Team/snowglobe/pull/65)).
+
 ## v0.10.0 (2026-12-14)
 
 - **The name router is an ordinary container, so it can be reached on Docker Desktop.** It ran on the
