@@ -1,0 +1,66 @@
+name: Release
+
+# A release, when a v* tag is pushed: the version is staged on npm, then the GitHub release is made
+# from its CHANGELOG entry. (.github/workflows/images.yml publishes the images on the same tag.)
+#
+# To release:
+#   1. Merge a "Version x.y.z" PR: the version in package.json and package-lock.json, and a
+#      "## vx.y.z (date)" entry in CHANGELOG.md.
+#   2. Tag that commit and push the tag:
+#        git tag -a vx.y.z -m "Version x.y.z" && git push origin vx.y.z
+#   3. Approve the staged version: npmjs.com, the package's Staged Packages tab, or
+#      `npm stage approve <stage-id>`. It asks for 2FA. Nobody can install the version until then.
+#
+# npm takes the staged version from this workflow alone, by trusted publishing (OIDC): there is no
+# npm token in this repository. The trusted publisher is set in the package's settings on npmjs.com
+# (this repository, this file's name, no environment) and may stage but not publish, so a release
+# always waits for a person.
+#
+# If the npm job fails after the version was staged, reject the staged version on npmjs.com before
+# running the job again: a version can be staged once. If only the GitHub release fails, run that
+# job again.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # the OIDC token npm trusts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          registry-url: 'https://registry.npmjs.org'
+      # npm stage publish needs npm 11.15.0 or later, which the runner's Node may not carry.
+      - run: npm install -g npm@12 && npm --version
+      - run: npm ci
+      # The tag is the package's version and has a CHANGELOG entry, or nothing is staged.
+      - run: node scripts/release-notes.mjs "$GITHUB_REF_NAME"
+      - run: npx tsc --noEmit
+      - run: npx vitest run test/snowglobe
+      - run: npm stage publish
+
+  github-release:
+    needs: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+      - run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag --latest
+        env:
+          GH_TOKEN: ${{ github.token }}

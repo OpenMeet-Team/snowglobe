@@ -10,7 +10,7 @@
   "author": "OpenMeet Team",
   "repository": {
     "type": "git",
-    "url": "https://github.com/OpenMeet-Team/snowglobe.git"
+    "url": "git+https://github.com/OpenMeet-Team/snowglobe.git"
   },
   "homepage": "https://snowglobe.at",
   "keywords": [
