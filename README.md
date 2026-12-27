@@ -9,9 +9,8 @@ with no test-only code.
 a new OAuth flow, an app that writes records in a new way. A snowglobe is a network of your own, where a
 mistake touches nobody. We use it to build against the spaces alpha PDS, a group host and atmo.rsvp.
 
-**How?** Run one on your machine from this repo, or open the one we host,
-[lighthouse.snowglobe.at](https://lighthouse.snowglobe.at). [snowglobe.at](https://snowglobe.at)
-says more about the project.
+**How?** Run one on your machine from this repo. [snowglobe.at](https://snowglobe.at) says more about
+the project.
 
 ## What runs in a snowglobe
 
