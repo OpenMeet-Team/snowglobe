@@ -71,11 +71,15 @@ function fakeGlobe() {
       case 'com.atproto.repo.applyWrites': {
         if (!r.auth?.startsWith('Bearer jwt-secret-')) return [401, { error: 'AuthRequired' }];
         if (r.body.writes.length > 200 || JSON.stringify(r.body).length > 150 * 1024) return [413, { error: 'PayloadTooLarge' }];
+        // All of them or none, as on a PDS.
+        const after = new Map(records);
         for (const w of r.body.writes) {
           const key = `${r.body.repo}/${w.collection}/${w.rkey}`;
-          if (records.has(key) !== w.$type.endsWith('#update')) return [400, { error: 'InvalidRequest', message: `${w.$type} ${w.rkey}` }];
-          records.set(key, w.value);
+          if (after.has(key) !== w.$type.endsWith('#update')) return [400, { error: 'InvalidRequest', message: `${w.$type} ${w.rkey}` }];
+          if (w.value.description === 'refuse me') return [400, { error: 'InvalidRequest', message: 'a bad document' }];
+          after.set(key, w.value);
         }
+        for (const [key, value] of after) records.set(key, value);
         return [200, {}];
       }
     }
@@ -327,6 +331,23 @@ describe.skipIf(!canBind443)('snowglobe lexicons', () => {
     expect(globe.records.get(`${did}/com.atproto.lexicon.schema/com.many.l0`)).not.toHaveProperty('description');
     rmSync(join(many, '0.json'));
     expect((await sg(['lexicons', many])).stderr).toContain('0 published, 120 unchanged');
+  });
+
+  it('prints no NSID of a batch the PDS refused, and a rerun publishes it once it is mended', async () => {
+    const some = mkdtempSync(join(tmpdir(), 'snowglobe-lex-refused-'));
+    const put = (file: string, id: string, more = {}) => writeFileSync(join(some, file), JSON.stringify({ ...lex(id), ...more }));
+    put('a.json', 'com.refused.good');
+    put('b.json', 'com.refused.good'); // the same document again: unchanged, but only once the first is in
+    put('c.json', 'com.refused.bad', { description: 'refuse me' });
+    const first = await sg(['lexicons', some]);
+    expect(first.status).toBe(1);
+    expect(first.stdout).toBe('');
+    expect(first.stderr).toContain('com.refused.good, com.refused.bad');
+    put('c.json', 'com.refused.bad');
+    const second = await sg(['lexicons', some]);
+    expect(second.status, second.stderr).toBe(0);
+    expect(second.stdout.trim().split('\n')).toEqual(['com.refused.good', 'com.refused.good', 'com.refused.bad']);
+    expect(second.stderr).toContain('2 published, 1 unchanged');
   });
 
   it('needs the authority login', async () => {
