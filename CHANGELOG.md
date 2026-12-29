@@ -2,6 +2,14 @@
 
 Changes to the default stack that existing setups will notice:
 
+## Unreleased
+
+- **`snowglobe prune` removes the snowglobes left behind.** `down` never deletes a state folder, so
+  every snowglobe ever made stayed in `snowglobe ls`, and its volumes stayed in Docker unless it was
+  taken down with `-v`. `prune` lists the ones that are down and whose file is gone, and with
+  `--older <days>` those not used for that long as well; `--yes` removes them, volumes and state
+  folder. One that is up, or was used in the last hour, is never taken.
+
 ## v0.10.1 (2026-12-27)
 
 - **`up` builds the relay on an Apple Silicon Mac.** The upstream relay image is published for amd64

@@ -13,6 +13,7 @@
 //   app       routes https://<name>.app.<domain> to a port on this machine
 //   up        brings the globe up, as the compose project named for its file (or <name>, -f <file>)
 //   down      stops it (the same ways)
+//   prune     removes snowglobes that are down and left behind: volumes and state folder
 //   run       runs a command with the app's settings and the snowglobe's CA
 //   version   prints the version (also --version, -v)
 //
@@ -43,6 +44,7 @@ const COMMANDS = {
   app: () => import('../lib/commands/app.mjs'),
   up: () => import('../lib/commands/up.mjs'),
   down: () => import('../lib/commands/down.mjs'),
+  prune: () => import('../lib/commands/prune.mjs'),
   run: () => import('../lib/commands/run.mjs'),
   version: () => import('../lib/commands/version.mjs'),
 };

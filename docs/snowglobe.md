@@ -411,6 +411,7 @@ snowglobe down -f ../myapp/snowglobe.yml   # -f works the same on down
 snowglobe ls                          # every snowglobe on this machine, and which are running
 snowglobe up myapp                    # one of them by its name, from any folder
 snowglobe down myapp                  # and stop it the same way
+snowglobe prune                       # list the ones left behind; --yes removes them
 docker compose -p <project> --project-directory . -f <state>/globe/compose.yml ps
 ```
 
@@ -464,6 +465,16 @@ snowglobe starts beside the first with no settings. A snowglobe that kept `127.0
 address on its next `up`, once it is down. Set `SG_BIND` (in the environment or `.env`; the scripts read it as
 compose does) to choose the address yourself; the router follows it. The scripts refuse anything but a
 `127.x.y.z` address: the snowglobe's logins are throwaway, so it is never published beyond this machine.
+
+`snowglobe prune` removes snowglobes that are left behind, which `down` never does: for each it runs
+`down -v` and then deletes the state folder, so the snowglobe is gone from `snowglobe ls`. It takes a
+snowglobe only when it is down and the file that owned it is gone (`ls` shows `(gone)`); with
+`--older <days>` it also takes any that is down and was last used that many days ago or more. It never
+takes one that is up, or one used in the last hour. On its own it only lists what it would remove;
+`snowglobe prune --yes` removes them, and `snowglobe prune --older 14 --yes` those not used for two
+weeks as well. Every account and record in a pruned snowglobe is gone with it. Your CA stays. A suite
+that names a snowglobe per run leaves one behind each time, so run it now and then, or at the end of
+the suite.
 
 `snowglobe down` runs `docker compose down` (with `-v` when given) and never deletes the state folder. Then the
 name router stops routing to the snowglobe, and is removed when no snowglobe is left to route. The PLC's
