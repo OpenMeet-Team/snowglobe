@@ -15,7 +15,7 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - pg_isready -U ${SG_DB_USER:-${DEVNET_DB_USER:-postgres}}
+        - pg_isready -h 127.0.0.1 -U ${SG_DB_USER:-${DEVNET_DB_USER:-postgres}}
       interval: 3s
       timeout: 3s
       retries: 10

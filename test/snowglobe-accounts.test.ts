@@ -5,7 +5,7 @@
 // curl. Skipped where port 443 cannot be bound without root.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:https';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -61,14 +61,26 @@ function fakeGlobe() {
         if (!a || a[1].password !== r.body.password || a[1].pds !== r.pds) return [401, { error: 'AuthenticationRequired' }];
         return [200, { did: a[1].did, handle: a[0], accessJwt: `jwt-secret-${a[1].did}` }];
       }
-      case 'com.atproto.repo.getRecord': {
-        const v = records.get(`${r.query.get('repo')}/${r.query.get('collection')}/${r.query.get('rkey')}`);
-        return v ? [200, { uri: 'at://x', value: v }] : [400, { error: 'RecordNotFound' }];
+      case 'com.atproto.repo.listRecords': {
+        const under = `${r.query.get('repo')}/${r.query.get('collection')}/`;
+        const all = [...records].filter(([k]) => k.startsWith(under));
+        const from = Number(r.query.get('cursor') ?? 0);
+        const to = from + Number(r.query.get('limit'));
+        return [200, { records: all.slice(from, to).map(([k, value]) => ({ uri: `at://${k}`, value })), ...(to < all.length && { cursor: String(to) }) }];
       }
-      case 'com.atproto.repo.putRecord': {
+      case 'com.atproto.repo.applyWrites': {
         if (!r.auth?.startsWith('Bearer jwt-secret-')) return [401, { error: 'AuthRequired' }];
-        records.set(`${r.body.repo}/${r.body.collection}/${r.body.rkey}`, r.body.record);
-        return [200, { uri: `at://${r.body.repo}/${r.body.collection}/${r.body.rkey}` }];
+        if (r.body.writes.length > 200 || JSON.stringify(r.body).length > 150 * 1024) return [413, { error: 'PayloadTooLarge' }];
+        // All of them or none, as on a PDS.
+        const after = new Map(records);
+        for (const w of r.body.writes) {
+          const key = `${r.body.repo}/${w.collection}/${w.rkey}`;
+          if (after.has(key) !== w.$type.endsWith('#update')) return [400, { error: 'InvalidRequest', message: `${w.$type} ${w.rkey}` }];
+          if (w.value.description === 'refuse me') return [400, { error: 'InvalidRequest', message: 'a bad document' }];
+          after.set(key, w.value);
+        }
+        for (const [key, value] of after) records.set(key, value);
+        return [200, {}];
       }
     }
     return [404, { error: 'MethodNotImplemented' }];
@@ -303,6 +315,39 @@ describe.skipIf(!canBind443)('snowglobe lexicons', () => {
     writeFileSync(join(dir, 'two.json'), JSON.stringify(changed));
     const third = await sg(['lexicons', dir]);
     expect(third.stderr).toContain('1 published, 1 unchanged');
+  });
+
+  it('publishes many in few requests, within what a PDS takes, and finds them all again', async () => {
+    const many = mkdtempSync(join(tmpdir(), 'snowglobe-lex-many-'));
+    // 120 of about 3 KB: more than a page of listRecords, a batch's writes and a batch's bytes.
+    for (let i = 0; i < 120; i++) writeFileSync(join(many, `${i}.json`), JSON.stringify({ ...lex(`com.many.l${i}`), description: 'x'.repeat(3000) }));
+    writeFileSync(join(many, 'z.json'), JSON.stringify(lex('com.many.l0'))); // the same NSID again: the later file wins
+    const from = globe.seen.length;
+    const r = await sg(['lexicons', many]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toContain('121 published, 0 unchanged, 0 skipped');
+    expect(globe.seen.slice(from).filter((s) => s.nsid.endsWith('applyWrites')).length).toBeLessThan(8);
+    const did = envOf(accountsFile()).LEX_AUTHORITY_DID;
+    expect(globe.records.get(`${did}/com.atproto.lexicon.schema/com.many.l0`)).not.toHaveProperty('description');
+    rmSync(join(many, '0.json'));
+    expect((await sg(['lexicons', many])).stderr).toContain('0 published, 120 unchanged');
+  });
+
+  it('prints no NSID of a batch the PDS refused, and a rerun publishes it once it is mended', async () => {
+    const some = mkdtempSync(join(tmpdir(), 'snowglobe-lex-refused-'));
+    const put = (file: string, id: string, more = {}) => writeFileSync(join(some, file), JSON.stringify({ ...lex(id), ...more }));
+    put('a.json', 'com.refused.good');
+    put('b.json', 'com.refused.good'); // the same document again: unchanged, but only once the first is in
+    put('c.json', 'com.refused.bad', { description: 'refuse me' });
+    const first = await sg(['lexicons', some]);
+    expect(first.status).toBe(1);
+    expect(first.stdout).toBe('');
+    expect(first.stderr).toContain('com.refused.good, com.refused.bad');
+    put('c.json', 'com.refused.bad');
+    const second = await sg(['lexicons', some]);
+    expect(second.status, second.stderr).toBe(0);
+    expect(second.stdout.trim().split('\n')).toEqual(['com.refused.good', 'com.refused.good', 'com.refused.bad']);
+    expect(second.stderr).toContain('2 published, 1 unchanged');
   });
 
   it('needs the authority login', async () => {

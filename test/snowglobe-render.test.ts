@@ -59,6 +59,18 @@ describe('snowglobe render', () => {
     expect(jetstream.healthcheck.test).toContain('http://127.0.0.1:6008/xrpc/network.bsky.jetstream.listSegments?limit=1');
   });
 
+  it('asks a starting service often whether it is ready, only where Docker is known to take that', () => {
+    const { globe } = loadGlobe(join(ROOT, 'docs/examples/atmo.yml'));
+    const checks = (opts: object) =>
+      Object.values(parse(renderGlobe(globe, base, { stateDir: STATE, ...opts })['compose.yml']).services as Record<string, any>).map((s) => s.healthcheck).filter(Boolean);
+    expect(checks({}).some((h) => 'start_interval' in h)).toBe(false);
+    const quick = checks({ quickStart: true });
+    expect(quick.length).toBeGreaterThan(5);
+    // compose wants a start_period beside a start_interval; Jetstream keeps its own, longer one.
+    for (const h of quick) expect(h).toMatchObject({ start_interval: '500ms', start_period: expect.stringMatching(/^(60|120)s$/) });
+    expect(quick.map((h) => h.start_period)).toContain('120s');
+  });
+
   it('writes the atmo example globe as test/snowglobe/rendered/ has it', () => {
     const { globe, errors } = loadGlobe(join(ROOT, 'docs/examples/atmo.yml'));
     expect(errors).toEqual([]);

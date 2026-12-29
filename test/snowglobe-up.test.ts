@@ -120,7 +120,8 @@ describe("what up does with the globe's own name", () => {
 // into the state under HOME (~/.local/share/snowglobe/four), and a docker on PATH that writes what
 // it was asked to docker.log and fails, unless SHIM_EXIT says otherwise: a guard that let up
 // through then ends the run at once instead of waiting on a globe. It says the name router is
-// running once it was started (router.up), and that the project named other has an nginx up.
+// running once it was started (router.up), and that the project named other has an nginx up. With
+// SHIM_DATA the globe has volumes, as one that was up before has.
 function globeRoot() {
   // realpath: on macOS tmpdir() is under /var, a link to /private/var, which is what a command's cwd reports.
   const r = mkdtempSync(join(realpathSync(tmpdir()), 'snowglobe-up-'));
@@ -148,6 +149,7 @@ function globeRoot() {
       `  'start snowglobe-router') touch ${up};;`,
       `  'rm -f snowglobe-router') rm -f ${up};;`,
       `  *'com.docker.compose.project=other'*) echo 0123abcd; exit 0;;`,
+      `  'volume ls'*) [ -n "$SHIM_DATA" ] && echo mine_plc-db; exit 0;;`,
       `  *'ps -q --status running nginx') [ -n "$SHIM_NGINX_UP" ] && echo 4567ef01; exit 0;;`,
       'esac',
       'exit "${SHIM_EXIT:-1}"',
@@ -226,11 +228,15 @@ describe('snowglobe up and down', () => {
     const r = globeRoot();
     // 127.0.0.1, not the file's 127.77.0.9: nothing answers there, so the wait fails at once; macOS has only 127.0.0.1
     // on loopback, and a connect to any other 127.x address hangs.
-    const env = { SG_PROJECT: 'mine', SHIM_EXIT: '0', SG_NGINX_WAIT: '1', SG_BIND: '127.0.0.1' };
+    const env = { SG_PROJECT: 'mine', SHIM_EXIT: '0', SHIM_DATA: '1', SHIM_NGINX_UP: '1', SG_NGINX_WAIT: '1', SG_BIND: '127.0.0.1' };
     // No stamp yet, as after an upgrade: the leaf is current (render and certs ran), the template is not known.
     expect(existsSync(state(r, 'https/nginx-template.sha256'))).toBe(false);
     sg(r, ['up'], env);
-    const calls = () => dockerLog(r).split('\n').filter((l) => / (restart nginx|exec -T nginx nginx -s reload)$/.test(l)).map((l) => l.replace(/^.* (restart|exec) /, '$1 '));
+    // The reload before pass 1 is left out here (the next case has it).
+    const calls = () =>
+      dockerLog(r).split('up -d --remove-orphans\n').slice(1)
+        .flatMap((run) => run.split('\n').filter((l) => / (restart nginx|exec -T nginx nginx -s reload)$/.test(l)).slice(0, 1))
+        .map((l) => l.replace(/^.* (restart|exec) /, '$1 '));
     expect(calls()).toEqual(['restart nginx']);
     expect(existsSync(state(r, 'https/nginx-template.sha256'))).toBe(true);
     // Unchanged template: a reload only.
@@ -250,18 +256,22 @@ describe('snowglobe up and down', () => {
   it('up has a running nginx load the routes before pass 1, whose one-shots crawl through it', () => {
     // A group host switched to atgrp is behind other containers, and nginx compose leaves running
     // still sends its name to the old one; relay-init-grouphosts crawls it in pass 1.
-    const env = { SG_PROJECT: 'mine', SHIM_EXIT: '0', SG_NGINX_WAIT: '1', SG_BIND: '127.0.0.1' };
-    const steps = (r: string) => dockerLog(r).split('\n').filter((l) => / (up -d --remove-orphans|restart nginx|exec -T nginx nginx -s reload)$/.test(l)).map((l) => l.replace(/^.* (up|restart|exec) /, '$1 '));
+    const env = { SG_PROJECT: 'mine', SHIM_EXIT: '0', SHIM_DATA: '1', SG_NGINX_WAIT: '1', SG_BIND: '127.0.0.1' };
+    const steps = (r: string) => dockerLog(r).split('\n').filter((l) => / (up -d --remove-orphans( init nginx maildev)?|restart nginx|exec -T nginx nginx -s reload)$/.test(l)).map((l) => l.replace(/^.* (up|restart|exec) /, '$1 '));
     const running = globeRoot();
     sg(running, ['up'], { ...env, SHIM_NGINX_UP: '1' });
     expect(steps(running)).toEqual(['exec -T nginx nginx -s reload', 'up -d --remove-orphans', 'restart nginx']);
     // A rerun with the template as nginx last started with it: reloaded before pass 1 and after, as before.
     sg(running, ['up'], { ...env, SHIM_NGINX_UP: '1' });
     expect(steps(running).slice(3)).toEqual(['exec -T nginx nginx -s reload', 'up -d --remove-orphans', 'exec -T nginx nginx -s reload']);
-    // None running, as on a first up: pass 1 starts it with them.
+    // None running, as after a down: pass 1 starts it with them, so it is neither reloaded nor restarted.
+    const down = globeRoot();
+    sg(down, ['up'], env);
+    expect(steps(down)).toEqual(['up -d --remove-orphans']);
+    // No data yet: pass 1 is only what the lexicon authority's account needs.
     const first = globeRoot();
-    sg(first, ['up'], env);
-    expect(steps(first)).toEqual(['up -d --remove-orphans', 'restart nginx']);
+    sg(first, ['up'], { ...env, SHIM_DATA: '' });
+    expect(steps(first)).toEqual(['up -d --remove-orphans init nginx maildev']);
   });
 
   it('up refuses a SG_ROUTER_ADDRESS that is not loopback, and a SG_ROUTER_PORT that is not a port, before any docker command', () => {
