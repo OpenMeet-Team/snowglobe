@@ -2,7 +2,7 @@
 
 Changes to the default stack that existing setups will notice:
 
-## Unreleased
+## v0.11.0 (2026-12-29)
 
 - **`snowglobe prune` removes the snowglobes left behind.** `down` never deletes a state folder, so
   every snowglobe ever made stayed in `snowglobe ls`, and its volumes stayed in Docker unless it was
