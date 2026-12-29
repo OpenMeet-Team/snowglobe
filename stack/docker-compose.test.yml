@@ -16,7 +16,9 @@ services:
     networks:
       - atproto-devnet
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${SG_DB_USER:-${DEVNET_DB_USER:-postgres}}"]
+      # Over TCP, as PLC connects: while it makes a new database, Postgres answers on its socket only,
+      # and then restarts.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${SG_DB_USER:-${DEVNET_DB_USER:-postgres}}"]
       interval: 3s
       timeout: 3s
       retries: 10
