@@ -2,6 +2,20 @@
 
 Changes to the default stack that existing setups will notice:
 
+## Unreleased
+
+- **A new snowglobe starts in less than half the time.** One shaped like openmeet-garden's (a PDS, a
+  group host, 100 lexicons) took 28 and 33 s where 0.11.0 took 71 and 79 s on the same machine, in
+  turns. A service that is starting is asked twice a second whether it is ready, not every 5 s, with
+  Docker Engine 25 or later; an older engine is asked as before. A snowglobe with no data yet starts
+  its PDSes and nginx, makes the lexicon authority, and then starts everything else once. Lexicons
+  are published many to a request, so a reader of the network's stream sees them in a few commits.
+- **`up` no longer builds an image it already has, and one `up` no longer disturbs another.** Every
+  `up` built snowglobe's small images again, and Compose writes the project's name into what it
+  builds, so each one put a new image behind a tag all snowglobes on the machine share, and left the
+  old one behind untagged. Another `up` in progress then made its containers a second time.
+  `docker image prune` removes the untagged ones. `SG_PREBUILT=0` still builds them each time.
+
 ## v0.11.0 (2026-12-29)
 
 - **`snowglobe prune` removes the snowglobes left behind.** `down` never deletes a state folder, so

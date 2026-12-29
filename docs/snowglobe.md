@@ -432,13 +432,12 @@ rerun on a changed file stops what the file no longer runs. When a PDS or a grou
 front of them, started after the relay did, `up` restarts the relay before it returns: a relay that
 was running when a PDS went away can wait a long time before it redials it, so what the PDS writes
 meanwhile comes through late, or not for minutes, and the same goes for a group host, which the
-relay crawls like a PDS. A first `up`
-starts the PDSes twice (below), so it restarts the relay once, and a rerun brings it back to a PDS
-that restarted. It refuses a PDS named for a handle ending an app
+relay crawls like a PDS. It refuses a PDS named for a handle ending an app
 claimed with `snowglobe app`, before it writes anything. It makes the leaf certificate if there is
 none, brings the stack up and routes its domain through the [name router](#the-name-router), makes the lexicon authority (`lex-authority.<domain>` on the file's
 `lexicons.authority` PDS, the bare-handle PDS by default),
-brings the stack up again with `SG_LEXICON_AUTHORITY_DID` so every PDS starts with it. It writes no
+brings the stack up again with `SG_LEXICON_AUTHORITY_DID` so every PDS starts with it. On a snowglobe with
+no data yet the first of the two is only the PDSes, nginx and MailDev, and the rest starts once, in the second. It writes no
 settings file for an app: `snowglobe env` prints them ([An app's settings](your-app.md#snowglobe-env-know-where-things-are)).
 The base init seeds `alice` and `bob` and a 100-use `SG_INVITE_CODE`
 into `<state>/accounts.env`, on the PDS with bare handles (else the first). Nothing else is seeded.
