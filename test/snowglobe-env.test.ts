@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error: a plain .mjs module, without types
-import { adoptOldNames, chooseBind, envCompose, envGet, envPut, keptBy, makePrivate, resolveBind, resolveDomain, routerAddress, routerPort, routerRuns } from '../lib/env.mjs';
+import { adoptOldNames, apiAtLeast, chooseBind, envCompose, envGet, envPut, keptBy, makePrivate, resolveBind, resolveDomain, routerAddress, routerPort, routerRuns } from '../lib/env.mjs';
 
 // A snowglobe's state folder is not in the checkout.
 const state = (r: string) => join(r, 'state', 'g');
@@ -58,6 +58,13 @@ describe('envCompose', () => {
     expect(envGet('SG_PDS', f)).toBe('alpha beta');
     expect(envGet('SG_DOMAIN', file('DEVNET_DOMAIN=old.lan\nSG_DOMAIN=new.lan\n'))).toBe('new.lan');
     expect(envGet('DOMAIN', f)).toBe('');
+  });
+});
+
+describe('apiAtLeast', () => {
+  it('compares Docker API versions as numbers, and takes silence for no', () => {
+    expect(['1.44', '1.57\n', '2.0'].map((v) => apiAtLeast(v, 1, 44))).toEqual([true, true, true]);
+    expect(['1.43', '1.9', '', undefined, '<no value>'].map((v) => apiAtLeast(v, 1, 44))).toEqual([false, false, false, false, false]);
   });
 });
 
