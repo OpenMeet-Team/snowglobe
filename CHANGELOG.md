@@ -2,7 +2,7 @@
 
 Changes to the default stack that existing setups will notice:
 
-## Unreleased
+## v0.12.0 (2026-12-29)
 
 - **A new snowglobe starts in less than half the time.** One shaped like openmeet-garden's (a PDS, a
   group host, 100 lexicons) took 28 and 33 s where 0.11.0 took 71 and 79 s on the same machine, in
