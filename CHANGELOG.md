@@ -7,7 +7,7 @@ Changes to the default stack that existing setups will notice:
 - **A new snowglobe starts in less than half the time.** One shaped like openmeet-garden's (a PDS, a
   group host, 100 lexicons) took 28 and 33 s where 0.11.0 took 71 and 79 s on the same machine, in
   turns. A service that is starting is asked twice a second whether it is ready, not every 5 s, with
-  Docker Engine 25 and Compose 2.21 or later; older ones are asked as before. A snowglobe with no
+  Docker Engine 25 and Compose 2.24 or later; older ones are asked as before. A snowglobe with no
   data yet starts its PDSes and nginx, makes the lexicon authority, and then starts everything else
   once. Lexicons are published many to a request, so a reader of the network's stream sees them in a
   few commits.
